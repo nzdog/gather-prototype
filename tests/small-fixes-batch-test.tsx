@@ -44,6 +44,16 @@ const BASE = '89da9a3'; // origin/main when GTC-488 began (the merge of pull req
  * compares with BASE.
  */
 const MERGED_MAIN = 'fa987f5';
+/**
+ * ⚠ [[GTC-492]] (29 Nov 2026, the founder's word on its plan: "All as recommended (Recommended)",
+ * which approved its ten moved checks, each with a dated note). K1 and K6 read the working folder,
+ * so ANY later ticket's source change or script line turned them red. GTC-492 changes the
+ * same-team rule (src/lib/assignment/same-team.ts) and adds test:team-fence on purpose. So K1 and
+ * K6 now compare MERGED_MAIN with d89f5db, main when GTC-492 began (this ticket merged, and its
+ * close), instead of with the working folder. The same files and the same one line, held at a
+ * fixed commit. K1's "nothing untracked" still reads the working folder.
+ */
+const GTC492_AT = 'd89f5db';
 const TAG = `S487${Date.now().toString(36)}`;
 const VAR = 'GATHER_SESSIONS';
 const FIXTURE_FILE =
@@ -896,10 +906,11 @@ async function main() {
   // ══ K — the files ═══════════════════════════════════════════════════════════════════════
   section('K — exactly these files, and nothing else');
   // [[GTC-488]]: against main as merged in (MERGED_MAIN); see the note there.
-  const changed = lines(git(['diff', '--name-only', MERGED_MAIN, '--', 'src'])).sort();
+  // [[GTC-492]]: from MERGED_MAIN to d89f5db, a fixed commit; see the note there.
+  const changed = lines(git(['diff', '--name-only', MERGED_MAIN, GTC492_AT, '--', 'src'])).sort();
   const untracked = lines(git(['ls-files', '--others', '--exclude-standard', 'src'])).sort();
   const added = lines(
-    git(['diff', '--name-only', '--diff-filter=A', MERGED_MAIN, '--', 'src'])
+    git(['diff', '--name-only', '--diff-filter=A', MERGED_MAIN, GTC492_AT, '--', 'src'])
   ).sort();
   check(
     'K1',
@@ -974,7 +985,7 @@ async function main() {
   );
   // [[GTC-488]]: against main as merged in (MERGED_MAIN); see the note there.
   const pkgDiff = lines(
-    git(['diff', '-U0', '--no-color', MERGED_MAIN, '--', 'package.json'])
+    git(['diff', '-U0', '--no-color', MERGED_MAIN, GTC492_AT, '--', 'package.json'])
   ).filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---)/.test(l));
   check(
     'K6',

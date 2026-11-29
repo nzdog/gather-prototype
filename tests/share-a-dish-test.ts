@@ -1123,12 +1123,31 @@ async function main() {
     );
 
     section('Layer C — the guard: the same rule as the assign route');
-    const g1 = await share(staleDish.id, cara.id, { auto: true });
+    // ⚠ MOVED 29 Nov 2026 BY [[GTC-492]]: C52 asked this share with the HOST placing, and the founder
+    // ruled that a guest's team never stops a host or co-host giving them a dish ("That's a bug we
+    // need to fix. Take the teams out of it all together", then "A", which names sharing a dish). So
+    // C52 now asks it as a COORDINATOR, who still meets the rule with the assign route's own
+    // sentence and writes nothing (GTC-492 Q1); C52b, new, asks it as the host, on a dish of its own.
+    const g1 = await share(staleDish.id, cara.id, { auto: true, role: 'COORDINATOR' });
     assert(
-      "C52 a guest on another team is refused for this dish, with the assign route's own sentence",
+      "C52 a guest on another team is refused for this dish when a coordinator places them, with the assign route's own sentence",
       g1.ok === false &&
         g1.status === 400 &&
         g1.msg === 'Person must be in the same team as the item'
+    );
+    const fenceDish = await dish('Hummus', {}, mum);
+    const g1b = await share(fenceDish.id, cara.id, { auto: true });
+    const g1bCopy: any =
+      g1b.ok && g1b.res.copyItemId
+        ? await prisma.item.findUnique({
+            where: { id: g1b.res.copyItemId },
+            include: { assignment: true },
+          })
+        : null;
+    assert(
+      "C52b GTC-492: the host shares a Mains dish with a guest on the Desserts team: saved, the copy in the dish's own section, held by that guest",
+      g1b.ok === true && g1bCopy?.teamId === mains.id && g1bCopy?.assignment?.personId === cara.id,
+      g1b.ok ? '' : g1b.msg
     );
     const g2 = await share(staleDish.id, joanna.id, { role: 'COORDINATOR' });
     assert(
@@ -1898,6 +1917,18 @@ async function main() {
     const gtc488Ok =
       git(['cat-file', '-e', `${GTC488_AT}^{commit}`]).status === 0 &&
       git(['diff', '--quiet', GTC472_BASE, GTC488_AT, '--', ...GTC488_FILES]).status === 0;
+    // ⚠ AND ONE FILE ASKED AT A FIXED COMMIT SINCE [[GTC-492]] (29 Nov 2026, the founder's word on
+    // its plan: "All as recommended (Recommended)", which approved its ten moved checks, each with a
+    // dated note). GTC-492 widens the same-team rule on purpose: a guest's team never stops a host or
+    // co-host giving them a dish. src/lib/assignment/same-team.ts is taken out of the live list by
+    // exact name, and must be unchanged from this base to d89f5db, GTC-492's base. Its bytes are
+    // held by test:team-fence (G1, G2). Everything else on J2, the rest of src/lib/assignment
+    // included, stays live.
+    const GTC492_AT = 'd89f5db';
+    const GTC492_FILES = ['src/lib/assignment/same-team.ts'];
+    const gtc492Ok =
+      git(['cat-file', '-e', `${GTC492_AT}^{commit}`]).status === 0 &&
+      git(['diff', '--quiet', GTC472_BASE, GTC492_AT, '--', ...GTC492_FILES]).status === 0;
     const changed = git(['diff', '--name-only', GTC472_BASE, '--', ...FORBIDDEN])
       .stdout.split('\n')
       .filter(
@@ -1906,7 +1937,8 @@ async function main() {
           !GTC477_FILES.includes(f) &&
           !isGtc478(f) &&
           !GTC485_FILES.includes(f) &&
-          !GTC488_FILES.includes(f)
+          !GTC488_FILES.includes(f) &&
+          !GTC492_FILES.includes(f)
       )
       .join('\n');
     const untracked = git([
@@ -1919,7 +1951,14 @@ async function main() {
     assert('J1 the base commit is in this checkout, so the checks below mean something', baseOk);
     assert(
       'J2 nothing under the send, the nudges, the decide-by clock, the board, the assign and items routes, the ledger, auth, Stripe or the schema is changed or added',
-      baseOk && gtc477Ok && gtc478Ok && gtc485Ok && gtc488Ok && changed === '' && untracked === '',
+      baseOk &&
+        gtc477Ok &&
+        gtc478Ok &&
+        gtc485Ok &&
+        gtc488Ok &&
+        gtc492Ok &&
+        changed === '' &&
+        untracked === '',
       `${changed} ${untracked}`
     );
     const files = git(['diff', '--name-only', GTC472_BASE, GTC478_AT])

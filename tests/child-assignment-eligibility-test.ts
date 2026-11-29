@@ -226,13 +226,28 @@ async function main() {
         HOSTID
       ) === true
     );
+    // ⚠ INVERTED 29 Nov 2026 BY [[GTC-492]], NOT DELETED. This line read "and the host exemption
+    // did NOT widen into a general one: an ordinary guest on the wrong team is still refused" and
+    // asserted `=== false` with the HOST placing. The founder ruled it wider, verbatim: "That's a
+    // bug we need to fix. Take the teams out of it all together", then "A" (a guest's team never
+    // stops a host or co-host giving them a dish). The companion below keeps the fence where it
+    // still stands: a coordinator placing (GTC-492 Q1, unchanged).
     assert(
-      'and the host exemption did NOT widen into a general one: an ordinary guest on the ' +
-        'wrong team is still refused',
+      'GTC-492: an ordinary guest on another team may hold the dish when the host places them',
       mayHoldRow(
         { personId: 'a-guest', role: 'PARTICIPANT', teamId: 'their-team' },
         { kind: 'ITEM', teamId: 'another-team' },
         'HOST',
+        HOSTID
+      ) === true
+    );
+    assert(
+      'and still refused when a coordinator places them — the host exemption did not become ' +
+        "a coordinator's",
+      mayHoldRow(
+        { personId: 'a-guest', role: 'PARTICIPANT', teamId: 'their-team' },
+        { kind: 'ITEM', teamId: 'another-team' },
+        'COORDINATOR',
         HOSTID
       ) === false
     );

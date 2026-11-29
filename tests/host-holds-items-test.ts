@@ -72,10 +72,19 @@ async function main() {
       'GTC-171 SURVIVES: an ordinary guest may hold an item on their OWN team',
       mayHoldRow(guestOnMains, mainsItem, 'HOST', HOST) === true
     );
+    // ⚠ INVERTED 29 Nov 2026 BY [[GTC-492]], NOT DELETED. This line read "GTC-171 SURVIVES: and may
+    // NOT hold one on another team — the rule still scopes coordinators, which is what it is for"
+    // and asserted `=== false` with the HOST placing. The founder's rulings, verbatim: "That's a bug
+    // we need to fix. Take the teams out of it all together", then "A" (the fence only: a guest's
+    // team never stops a host or co-host giving them a dish). What the line was for, scoping
+    // coordinators, is pinned by the companion below, unchanged (GTC-492 Q1).
     assert(
-      'GTC-171 SURVIVES: and may NOT hold one on another team — the rule still scopes ' +
-        'coordinators, which is what it is for',
-      mayHoldRow(guestOnMains, dessertItem, 'HOST', HOST) === false
+      'GTC-492: a guest on one team may hold a dish on another team when the host places them',
+      mayHoldRow(guestOnMains, dessertItem, 'HOST', HOST) === true
+    );
+    assert(
+      'and still not when a coordinator places them — the rule still scopes coordinators',
+      mayHoldRow(guestOnMains, dessertItem, 'COORDINATOR', HOST) === false
     );
     // ⚠ INVERTED 2026-10-03 BY [[GTC-355]], NOT DELETED. This line read "GTC-171 SURVIVES: a guest
     // on NO team may still hold nothing" and asserted `=== false`. The founder's ruling Q1 (GTC-355
