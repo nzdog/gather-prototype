@@ -290,12 +290,24 @@ async function main() {
         A.reassignCandidates(POOL, item(), 'HOST', 'host', []).some((p: any) => p.personId === 'p2')
       )
     );
+    // ⚠ INVERTED 29 Nov 2026 BY [[GTC-492]], NOT DELETED. This read "a candidate on ANOTHER team is
+    // not — GTC-171’s coordinator scoping, unchanged" with the HOST picking. The founder's rulings,
+    // verbatim: "That's a bug we need to fix. Take the teams out of it all together", then "A"
+    // (the fence only; it names the board's reassign picker). The coordinator scoping it named is
+    // pinned by the companion below, unchanged (GTC-492 Q1).
     assert(
       'same-team',
-      'a candidate on ANOTHER team is not — GTC-171’s coordinator scoping, unchanged',
+      'GTC-492: a candidate on ANOTHER team is offered when the host is picking',
+      ok(() =>
+        A.reassignCandidates(POOL, item(), 'HOST', 'host', []).some((p: any) => p.personId === 'p3')
+      )
+    );
+    assert(
+      'same-team',
+      'and NOT when a coordinator is picking — GTC-171’s coordinator scoping, unchanged',
       ok(
         () =>
-          !A.reassignCandidates(POOL, item(), 'HOST', 'host', []).some(
+          !A.reassignCandidates(POOL, item(), 'COORDINATOR', 'host', []).some(
             (p: any) => p.personId === 'p3'
           )
       )
@@ -791,18 +803,25 @@ async function main() {
         charlotte.id
     );
 
-    // ── The same-team guard, refusing ─────────────────────────────────────
+    // ── The same-team rule, reached through the door ─────────────────────
+    //
+    // ⚠ INVERTED 29 Nov 2026 BY [[GTC-492]], NOT DELETED. These two read "a person on another team
+    // is REFUSED — GTC-171’s rule, reached through the door" (400 and `SAME_TEAM_ERROR`) and "and
+    // the refusal changed nothing — the row is still where it was" (still Charlotte's), with the
+    // HOST's cookie. The founder's rulings, verbatim: "That's a bug we need to fix. Take the teams
+    // out of it all together", then "A" (a guest's team never stops a host or co-host giving them
+    // a dish). The refusal a coordinator still meets is pinned in test:team-fence (D1, D4) and by
+    // the pure companion above.
     const wrongTeam = await post(ASSIGN, { personId: dessie.id }, COOKIE);
     assert(
       'guards',
-      'a person on another team is REFUSED — GTC-171’s rule, reached through the door',
-      wrongTeam.status === 400 && wrongTeam.json?.error === SAME_TEAM_ERROR
+      'GTC-492: a person on another team is ACCEPTED when the host gives the row — the rule, reached through the door',
+      wrongTeam.status === 200 && wrongTeam.json?.error !== SAME_TEAM_ERROR
     );
     assert(
       'guards',
-      'and the refusal changed nothing — the row is still where it was',
-      (await prisma.assignment.findFirst({ where: { itemId: pavlova.id } }))!.personId ===
-        charlotte.id
+      'and the row really moved — it is now with the person on the other team',
+      (await prisma.assignment.findFirst({ where: { itemId: pavlova.id } }))!.personId === dessie.id
     );
 
     // ── TAKE OVER — Ruling 9's self-pick, already exempted ────────────────

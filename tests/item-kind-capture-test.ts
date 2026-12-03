@@ -267,10 +267,16 @@ async function main() {
         'may hold it, exactly as a generated job',
       mayHoldRow(guestOnMains, { kind: 'TASK', teamId: 'team-desserts' }, 'HOST', 'host') === true
     );
+    // ⚠ MOVED 29 Nov 2026 BY [[GTC-492]]: this asked with the HOST placing. The founder ruled that a
+    // guest's team never stops a host or co-host giving them a dish ("That's a bug we need to fix.
+    // Take the teams out of it all together", then "A"), so since GTC-492 a host meets no team rule
+    // at all. A coordinator still meets it (GTC-492 Q1), so the record of what a job stored as a dish
+    // met is asked as a coordinator; the refusal it records is the same.
     assert(
       'G',
-      '[CORRECTION 1] what a job stored as a dish met under a job team: the same-team rule, refusing',
-      mayHoldRow(guestOnMains, { kind: 'ITEM', teamId: 'team-setup' }, 'HOST', 'host') === false
+      '[CORRECTION 1] what a job stored as a dish met under a job team: the same-team rule, refusing (asked as a coordinator since GTC-492)',
+      mayHoldRow(guestOnMains, { kind: 'ITEM', teamId: 'team-setup' }, 'COORDINATOR', 'host') ===
+        false
     );
     assert(
       'G',

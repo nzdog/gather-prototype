@@ -843,19 +843,33 @@ async function main() {
       'G3 CONTROL: not when a coordinator places them',
       mayHoldRow(guestNoTeam, dish, 'COORDINATOR', 'the-host') === false
     );
+    // ⚠ INVERTED 29 Nov 2026 BY [[GTC-492]], NOT DELETED. G4 read "CONTROL: a guest on a team is
+    // still fenced to it, even placed by the host" and asserted `=== false`. The founder's rulings,
+    // verbatim: "That's a bug we need to fix. Take the teams out of it all together", then "A" (a
+    // guest's team never stops a host or co-host giving them a dish; it names "Who's on what").
+    // G6 below keeps the fence where it still stands, a coordinator placing (GTC-492 Q1).
     assert(
-      'G4 CONTROL: a guest on a team is still fenced to it, even placed by the host',
+      'G4 GTC-492: a guest on a team may hold a dish on another team when the host places them',
       mayHoldRow(
         { personId: 'g', role: 'PARTICIPANT', teamId: 'desserts' },
         dish,
         'HOST',
         'the-host'
-      ) === false
+      ) === true
     );
     assert(
       'G5 CONTROL: the host picking for herself, unchanged',
       mayHoldRow({ personId: 'the-host', role: 'HOST', teamId: null }, dish, 'HOST', 'the-host') ===
         true
+    );
+    assert(
+      'G6 CONTROL (GTC-492 Q1): a guest on a team is still fenced to it when a coordinator places them',
+      mayHoldRow(
+        { personId: 'g', role: 'PARTICIPANT', teamId: 'desserts' },
+        dish,
+        'COORDINATOR',
+        'the-host'
+      ) === false
     );
 
     // ══ LAYER H — the round trip ════════════════════════════════════════════════════

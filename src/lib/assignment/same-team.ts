@@ -87,6 +87,30 @@
  * every guest on no team. Its code does not change; the names it offers do — which is the
  * board's own rule holding: its picker "cannot offer a name the route will refuse, and cannot
  * hide one it would accept".
+ *
+ * ── GTC-492 (29 Nov 2026): HOST AUTHORITY MEETS NO TEAM AT ALL ──────────────────────────────
+ *
+ * ⚠ THE FIRST BULLET ABOVE NO LONGER HOLDS. Found on production: on an event where Auto-Assign
+ * (or the old dashboard's Team drop-down) had put every guest on a team, "Who's on what" refused
+ * every dish outside a guest's own section ("That didn't save. Try again."). The founder's
+ * rulings, verbatim: "That's a bug we need to fix. Take the teams out of it all together"
+ * (12:13), then "A" (12:15), option A as it was put to him: the fence only; a guest's team never
+ * stops a host or co-host giving them a dish, in "Who's on what", sharing a dish and the board's
+ * reassign picker. On the plan (about 12:55): "All as recommended (Recommended)", which keeps
+ * coordinators as they are (its Q1). docs/tickets/GTC-492.md holds them in full.
+ *
+ * So exception 3 asks only who is placing: host authority (HOST or COHOST) may place anyone on
+ * any row. It follows from the rule's purpose, as the others do: the fence is a coordinator's,
+ * and the host and a co-host are not coordinators. What stays:
+ *
+ *   - a COORDINATOR still meets the fence here, exactly as before (GTC-492 Q1);
+ *   - the coordinator token route still gates on its own `teamId` comparison, untouched;
+ *   - exception 2 is kept as written: for host authority it now sits inside exception 3, and it
+ *     is still Ruling 9's record of who may place the host;
+ *   - no stored team moves: an event whose guests are already on teams needs nothing done.
+ *
+ * It moves the board's picker and the share picker again, as the ruling says: their code does
+ * not change; the names they offer do.
  */
 
 /** A membership row, as little of it as the decision needs. */
@@ -152,8 +176,8 @@ export function mayHoldRow(
   // Exception 2 — GTC-256 phase 4. The host is on no team, by design.
   if (isHostSelfPick(subject, actorRole, hostPersonId)) return true;
 
-  // Exception 3 — GTC-355 Q1. A person on no team, placed by host authority.
-  if (subject.teamId === null && (actorRole === 'HOST' || actorRole === 'COHOST')) return true;
+  // Exception 3 — GTC-355 Q1, widened by GTC-492. Anyone, placed by host authority.
+  if (actorRole === 'HOST' || actorRole === 'COHOST') return true;
 
   return subject.teamId === item.teamId;
 }
