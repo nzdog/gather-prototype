@@ -88,6 +88,28 @@ const GTC488_OUT_OF_UNTOUCHED = [
   'src/app/plan/[eventId]/setup/page.tsx',
   'src/components/plan/Moment2Step2Skeleton.tsx',
 ];
+/**
+ * ⚠ FIVE FILES ASKED AT A FIXED COMMIT SINCE [[GTC-494]] (3 Dec 2026, the founder's word: "yes to
+ * the others", option A for the older checks: each allows this ticket's files by exact path, every
+ * other file guarded as now). GTC-494 changes the outbound-dispatch cron route (a run fails when it
+ * opens a delivery-check episode), shares the TNZ alert's one send to the founder, adds the
+ * failed-delivery alert's module under src/lib/email-delivery, and adds the DeliveryCheckAlert
+ * table (its model in the schema and its one migration), all on purpose. The three source files
+ * are named out of K10's live list (UNTOUCHED), and the two prisma files out of K7 ("no
+ * migration"), each by exact path; all five must be unchanged from c8b9b42 to 623119f (GTC-494's base, main with
+ * GTC-492 merged). Everything else on UNTOUCHED and under prisma/, and the untracked halves, still
+ * read the working folder.
+ */
+const GTC494_AT = '623119f';
+const GTC494_SRC = [
+  'src/app/api/cron/outbound-dispatch/route.ts',
+  'src/lib/email-delivery/delivery-check-alert.ts',
+  'src/lib/sms/tnz-account-alert.ts',
+];
+const GTC494_PRISMA = [
+  'prisma/schema.prisma',
+  'prisma/migrations/20261203010034_gtc494_delivery_check_alert/migration.sql',
+];
 const VAR = 'GATHER_SESSIONS';
 const FIXTURE_FILE =
   process.env.GTC482_FIXTURE_FILE ?? path.join(os.tmpdir(), `gtc482-drafting-${TAG}.json`);
@@ -1633,10 +1655,15 @@ async function main() {
     same(changed, Object.keys(EDITED).sort()) && untracked === '',
     { changed, untracked }
   );
+  // [[GTC-494]]: its two prisma files out by exact path, unchanged c8b9b42 to 623119f; see the note
+  // at GTC494_AT.
+  const prismaNow = git(['diff', '--name-only', MAIN, '--', 'prisma']);
   check(
     `K${++k}`,
     'no migration and no schema change: prisma is as at c8b9b42',
-    gitOk(['diff', '--quiet', MAIN, '--', 'prisma']) &&
+    prismaNow !== null &&
+      prismaNow.split('\n').filter((f) => f && !GTC494_PRISMA.includes(f)).length === 0 &&
+      gitOk(['diff', '--quiet', MAIN, GTC494_AT, '--', ...GTC494_PRISMA]) &&
       (git(['ls-files', '--others', '--exclude-standard', 'prisma']) ?? 'x').trim() === ''
   );
   const routesAt = (ref: string | null) =>
@@ -1675,13 +1702,22 @@ async function main() {
     // [[GTC-488]]: its two files out of the live list by name, unchanged c8b9b42 to its merge.
     GTC488_OUT_OF_UNTOUCHED.every((f) => UNTOUCHED.includes(f)) &&
       gitOk(['diff', '--quiet', MAIN, GTC488_BASE, '--', ...GTC488_OUT_OF_UNTOUCHED]) &&
-      gitOk([
-        'diff',
-        '--quiet',
-        MAIN,
-        '--',
-        ...UNTOUCHED.filter((f) => !GTC488_OUT_OF_UNTOUCHED.includes(f)),
-      ])
+      // [[GTC-494]]: its three source files out of the live list by exact path, each under an
+      // UNTOUCHED folder, unchanged c8b9b42 to 623119f; see the note at GTC494_AT.
+      GTC494_SRC.every((f) => UNTOUCHED.some((u) => f.startsWith(`${u}/`))) &&
+      gitOk(['diff', '--quiet', MAIN, GTC494_AT, '--', ...GTC494_SRC]) &&
+      (() => {
+        const live = git([
+          'diff',
+          '--name-only',
+          MAIN,
+          '--',
+          ...UNTOUCHED.filter((f) => !GTC488_OUT_OF_UNTOUCHED.includes(f)),
+        ]);
+        return (
+          live !== null && live.split('\n').filter((f) => f && !GTC494_SRC.includes(f)).length === 0
+        );
+      })()
   );
   const readers = (
     git([

@@ -1929,6 +1929,22 @@ async function main() {
     const gtc492Ok =
       git(['cat-file', '-e', `${GTC492_AT}^{commit}`]).status === 0 &&
       git(['diff', '--quiet', GTC472_BASE, GTC492_AT, '--', ...GTC492_FILES]).status === 0;
+    // ⚠ AND TWO FILES ASKED AT A FIXED COMMIT SINCE [[GTC-494]] (3 Dec 2026, the founder's word:
+    // "yes to the others", option A for the older checks this ticket turns red: each allows this
+    // ticket's files by exact path, every other file guarded as now). GTC-494 changes them on
+    // purpose: the outbound-dispatch run fails when it opens a delivery-check episode (the cron
+    // route), and the TNZ alert's one send to the founder is shared with the new alert
+    // (src/lib/sms/tnz-account-alert.ts). They are taken out of the live list by exact name, and
+    // must be unchanged from this base to 623119f, GTC-494's base (main with GTC-492 merged).
+    // Everything else on J2, the rest of src/lib/sms and src/app/api/cron included, stays live.
+    const GTC494_AT = '623119f';
+    const GTC494_FILES = [
+      'src/app/api/cron/outbound-dispatch/route.ts',
+      'src/lib/sms/tnz-account-alert.ts',
+    ];
+    const gtc494Ok =
+      git(['cat-file', '-e', `${GTC494_AT}^{commit}`]).status === 0 &&
+      git(['diff', '--quiet', GTC472_BASE, GTC494_AT, '--', ...GTC494_FILES]).status === 0;
     const changed = git(['diff', '--name-only', GTC472_BASE, '--', ...FORBIDDEN])
       .stdout.split('\n')
       .filter(
@@ -1938,7 +1954,8 @@ async function main() {
           !isGtc478(f) &&
           !GTC485_FILES.includes(f) &&
           !GTC488_FILES.includes(f) &&
-          !GTC492_FILES.includes(f)
+          !GTC492_FILES.includes(f) &&
+          !GTC494_FILES.includes(f)
       )
       .join('\n');
     const untracked = git([
@@ -1957,6 +1974,7 @@ async function main() {
         gtc485Ok &&
         gtc488Ok &&
         gtc492Ok &&
+        gtc494Ok &&
         changed === '' &&
         untracked === '',
       `${changed} ${untracked}`

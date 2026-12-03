@@ -1,7 +1,12 @@
 # GATHER BUILD CONSTANTS
 
 Reference file for AI executors and developers. Keep this file accurate.
-Last updated: 2026-11-06, NZ time (GTC-456: production's automatic build is now on, and
+Last updated: 2026-12-03, NZ time (GTC-494, the failed-delivery alert, option C of the 3 Dec 2026
+delivery check: the GTC-289 / GTC-339 rule that the delivery poll never fails
+the outbound-dispatch run is reversed on purpose, founder ruling 3 Dec 2026, see *Cron health*;
+a crashed alert step never fails the run; `GATHER_ALERT_EMAIL` now feeds two alerts;
+`test:delivery-check-alert`; `test:cron-health`'s preconditions and counts gain the episode).
+Previously 2026-11-06, NZ time (GTC-456: production's automatic build is now on, and
 migrations run in Railway's pre-deploy step, not the build command; both by the founder's statement).
 Previously 2026-11-06, NZ time (GTC-455: the listening tests GTC-453 and GTC-454, the `[demo-tally]` line
 on the demo clean-up's cron row, and a dated note that `main` is now the integration branch).
@@ -189,6 +194,17 @@ send is `npm run live:tnz-sms` (was `test:tnz-sms`), outside it.
   and D8, both looking up the old 2025 title (`tests/demo-cleanup-test.ts` line 840): the seed
   name drift, recorded at GTC-454 and GTC-455, not a clean-up fault. It needs its own ticket.
 
+### The failed-delivery alert test (GTC-494)
+- `npm run test:delivery-check-alert` - `noteDeliveryCheckRun` and `deliveryCheckStep`, called
+  directly with a run's counts. A crashed step is shown with stand-in databases that throw,
+  before any database is touched, on each side of the line: a crash before this run
+  opened an episode leaves the verdict to the drain; a crash just after fails the run. The episodes run on the local `gather_dev` (it refuses a
+  database that is not on this machine). It
+  writes only `DeliveryCheckAlert` rows of its own and removes them by id; it writes no
+  `OutboundMessage`. It does not drive the cron route (`test:cron-health` does). It stops
+  if a delivery-check episode is already open, since the alert is account-wide. Resend is
+  a stub behind `liveBehindTrap`, and the alert address is made up on `example.test`.
+
 ### Live sending — one switch, production only
 *(Founder ruling, 2026-09-29, GTC-274.)* **Gather sends a real text or email only
 where `GATHER_LIVE_SENDS` is exactly `on`.** Anywhere else (your Mac, a test, a
@@ -329,9 +345,13 @@ cron route, and only these:
    - the delivery poll's rows (accepted `EMAIL` rows it has not finished with);
    - undispatched `WrapUpLink` rows, and the decide-by count above;
    - text retries waiting (GTC-258): follow-up or thank-you texts TNZ reported failed, not yet
-     retried by email.
-   After every case it asserts the `OutboundMessage`, `InviteEvent` and
-   `WrapUpLink` counts are as found, and that every fixture is removed by id.
+     retried by email;
+   - an open delivery-check episode (GTC-494): none may be open but the case's own.
+   After every case it asserts the `OutboundMessage`, `InviteEvent`, `WrapUpLink`
+   and `DeliveryCheckAlert` counts are as found, and that every fixture is removed
+   by id. Its R5, R5b and R5c (GTC-494, founder's written OK of 3 Dec 2026) open a
+   delivery-check episode each, so the founder's alert is driven too: the alert
+   address is made up on `example.test`, and each episode is removed by id.
 
 Suites that call a dispatcher directly (`drainOnce`,
 `dispatchPendingWrapUpMessages`) rather than a route are **not** on this list
@@ -485,7 +505,7 @@ match them.
 | Route file | Method | HTTP path | Purpose | Intended schedule |
 |------------|--------|-----------|---------|-------------------|
 | `src/app/api/cron/nudges/route.ts` | GET / POST | `/api/cron/nudges` | Runs the nudge scheduler — queues due reminders as `OutboundMessage` rows; the dispatcher sends them (GTC-189 slice 8b) | Every 15 minutes |
-| `src/app/api/cron/outbound-dispatch/route.ts` | GET / POST | `/api/cron/outbound-dispatch` | The press's drain (`drainOnce`): asks, reminders and mini-sends, by text and email; then the delivery poll (GTC-189 slice 5, GTC-289) | Every 2 minutes |
+| `src/app/api/cron/outbound-dispatch/route.ts` | GET / POST | `/api/cron/outbound-dispatch` | The press's drain (`drainOnce`): asks, reminders and mini-sends, by text and email; then the delivery poll (GTC-189 slice 5, GTC-289); then the failed-delivery alert, which emails the founder once per episode of failed delivery checks and fails only the run that opens one (GTC-494, option C of the 3 Dec 2026 delivery check; see *Cron health*) | Every 2 minutes |
 | `src/app/api/cron/wrap-up-dispatch/route.ts` | GET / POST | `/api/cron/wrap-up-dispatch` | Dispatches pending wrap-up thank-you messages (10 min delay after creation). Sends SMS **and email** — email is the fallback when SMS fails, and the primary channel for `channel: 'email'` links | Every 10 minutes |
 | `src/app/api/cron/decide-by-followups/route.ts` | GET / POST | `/api/cron/decide-by-followups` | Sends the maybe's single decide-by follow-up, by text or email (GTC-175 / D2, GTC-251) | Every 15 minutes |
 | `src/app/api/cron/tnz-status-poll/route.ts` | GET / POST | `/api/cron/tnz-status-poll` | Asks TNZ about texts TNZ never report on — a credit hold, a blocked link, Pending, Delayed, Unknown — at 15 min, 1 h, 6 h, 24 h and 48 h after acceptance; emails the founder once per episode of a credit hold or a blocked link (GTC-290) | Every 15 minutes |
@@ -500,8 +520,38 @@ match them.
   send is healthy, and so is a partial failure. A text withheld `SMS_DISABLED` (no
   provider, or the live switch off) counts as not got out; a withholding for a reason
   about the guest or the host never counts. The body's `health` field carries each
-  channel's counts and `failedChannels`. The delivery poll never fails the
-  outbound-dispatch run.
+  channel's counts and `failedChannels`. On outbound-dispatch, the run's verdict
+  also reads the failed-delivery alert, below; `health` stays the drain's alone.
+- **The failed-delivery alert** (outbound-dispatch only; GTC-494, option C of the 3 Dec
+  2026 delivery check). **REVERSED ON PURPOSE, founder ruling
+  3 Dec 2026: the GTC-289 / GTC-339 rule that "the delivery poll never fails the
+  outbound-dispatch run" no longer holds.** After the delivery poll,
+  `deliveryCheckStep` (`src/lib/email-delivery/delivery-check-alert.ts`) reads
+  the poll's counts. A run whose checks all failed (Resend refused, its answer
+  could not be read, or it answered about a different email) opens an episode, one
+  `DeliveryCheckAlert` row, and emails `GATHER_ALERT_EMAIL` once. **Only the run
+  that opens the episode fails** (500, `success: false`), whether or not its email
+  went. Later runs while it stays open answer as the drain decides; their
+  `deliveryCheck` field says it is open, since when (`since`) and how many checks
+  have failed (`failedChecks`). One successful check closes it, even beside failed
+  ones in the same run; a run with nothing to check changes nothing. **A crashed
+  alert step never fails the run** (founder ruling, 3 Dec 2026): the verdict is
+  then the drain's alone, `deliveryCheck` says `crashed: true` with a short
+  `reason` that names no address, key or email id, and the server log gets one
+  line beginning `[DeliveryCheckAlert] step crashed`. Its reason: a step broken on
+  every run would fail every run, the scheduler risk below. **Except a crash just
+  after the run wrote the episode's row** (founder ruling, 3 Dec 2026): that run
+  is the opening run and fails; its section says `openedThisRun: true` and its
+  log line begins `[DeliveryCheckAlert] step crashed after opening an episode`.
+  So the only run this alert ever fails is the one that opens an episode,
+  including when its email cannot be sent or the step crashes after the opening.
+  A poll that throws still never fails the run. The
+  ruling's reason for failing only the opening run: a run failing every two minutes
+  would send about 720 failure emails a day, and the outside scheduler may switch
+  the job off after repeated failures, which would stop invitation sending too.
+  **Before the deploy that carries it:** the founder checks the outside scheduler's
+  two settings for this job (an email on each failure; switching a job off after
+  repeated failures).
 - **The nudges cron** fails only when it cannot line reminders up. It sends nothing,
   so it does not read provider configuration or the live switch.
 - **The TNZ status poll** (GTC-290) fails a run when it had texts to ask about and
@@ -536,7 +586,7 @@ Actual values are redacted. Copy `.env.example` to `.env` and fill in real value
 | `TWILIO_AUTH_TOKEN` | SMS via Twilio for non-NZ/AU destinations (OPTIONAL) | `.env.local` (dev) / deployment env |
 | `TWILIO_PHONE_NUMBER` | Twilio sender number (OPTIONAL) | `.env.local` (dev) / deployment env |
 | `UNSUBSCRIBE_TOKEN_SECRET` | Signs the per-event email unsubscribe links (GTC-296). **Required, not optional** — fails closed when unset, following `CRON_SECRET`'s precedent: reading a token returns null (404) and minting one throws, so no guest email is sent at all rather than one with no way out. Changing it invalidates links already in mailboxes. | `.env` / deployment env |
-| `GATHER_ALERT_EMAIL` | **Production.** The founder's address for the TNZ account alert: one email per episode of a credit hold or a blocked link (GTC-290). Unset means no email is sent and the poll run fails (500), so the scheduler's failure email is the fallback. Never logged. | Railway production env |
+| `GATHER_ALERT_EMAIL` | **Production.** The founder's address for two alerts, one email per episode each: the TNZ account alert, for a credit hold or a blocked link (GTC-290), and the failed-delivery alert, for delivery checks Gather cannot read (GTC-494, option C of the 3 Dec 2026 delivery check). Both send through `sendFounderAlert` in `src/lib/sms/tnz-account-alert.ts`. Unset means no email is sent and the run that owed it fails (500): the TNZ poll run, or the outbound-dispatch run that opened the episode. So the scheduler's failure email is the fallback. Never logged. | Railway production env |
 | `GATHER_DEMO_START` | **Off unless exactly `on`.** The demo's one door (GTC-425, GTC-447; founder rulings 29 Oct and 1 Nov 2026). On: `/demo` shows its "Try it yourself" button, `/demo/new` (the sample's "Create Your Event" page) opens, and the copy-start shape of `POST /api/demo/session` starts a private sample copy. Off: `/demo` says "Under construction", `/demo/new` is a plain not-found, and that shape answers 404 and writes nothing. The same in production and in development. Read on every request: both pages call `connection()` first, so nothing is fixed when the site is built. Set in `.env.local` on a developer's machine; **not set on Railway** until the founder turns the demo on at launch (GTC-447's turn-on steps); deleting it, or any value but `on`, turns the demo off. | `.env.local` (dev); Railway production env at launch |
 | `CRON_SECRET` | Authenticates cron-job HTTP requests. **Required, not optional** — since GTC-270 an unset or empty value refuses every caller rather than admitting them | `.env.local` (dev) / deployment env |
 

@@ -181,7 +181,7 @@ const PROTECTED: Entry[] = [
     path: 'prisma/schema.prisma',
     why: 'the schema',
     ruled:
-      'GTC-426: the sample marker on Person; GTC-449: the decide-later marker on PersonEvent; GTC-478: the session order and SessionAbsence',
+      'GTC-426: the sample marker on Person; GTC-449: the decide-later marker on PersonEvent; GTC-478: the session order and SessionAbsence; GTC-494: the DeliveryCheckAlert table',
     plus: [
       {
         // ⚠ BY ITS HASH SINCE [[GTC-478]] (23 Nov 2026, the founder's ruling 2 on its plan, under the
@@ -191,8 +191,13 @@ const PROTECTED: Entry[] = [
         // 422bf9c (GTC-478's migration commit): 21a9577's schema plus GTC-426's three insertions and
         // GTC-449's one (the lines this entry listed until now, unchanged in the file), plus GTC-478's
         // change, and nothing else. Any other edit still turns it red.
+        // ⚠ HASH MOVED AT [[GTC-494]] (3 Dec 2026, the founder's word: "yes to the others", option A
+        // for the older checks: "tweaks-guard records the new schema's and migration's
+        // fingerprints"): GTC-494 adds the `DeliveryCheckAlert` model (one row per delivery-check
+        // episode; 34 lines, insertions only), and nothing else. The c8ee96b7... it replaced was the
+        // text at 422bf9c, unchanged to 623119f.
         file: 'prisma/schema.prisma',
-        sha256: 'c8ee96b764080f0b6fe9557a16d4eaa11eddbfe82e9e84effe47277c8618af09',
+        sha256: 'e80338fd8356a7a081e7caecc69fbd9504e15681c0512ca40b30d9dc1fe89a71',
         edited: true,
       },
     ],
@@ -203,7 +208,7 @@ const PROTECTED: Entry[] = [
     path: 'prisma/migrations',
     why: 'the migrations: never edited, deleted or reordered',
     ruled:
-      'GTC-426: one new migration, ADD COLUMN and CREATE INDEX; GTC-449: one new migration, ADD COLUMN; GTC-478: one new migration, the session order and SessionAbsence',
+      'GTC-426: one new migration, ADD COLUMN and CREATE INDEX; GTC-449: one new migration, ADD COLUMN; GTC-478: one new migration, the session order and SessionAbsence; GTC-494: one new migration, the DeliveryCheckAlert table',
     plus: [
       {
         file: 'prisma/migrations/20261029195430_gtc426_person_sample_event_id/migration.sql',
@@ -218,6 +223,14 @@ const PROTECTED: Entry[] = [
         // as `prisma migrate dev --create-only` generated it, no hand edits.
         file: 'prisma/migrations/20261123082013_gtc478_sessions_foundation/migration.sql',
         sha256: '0185d8ee463533721fd8eaf2883274e93348986e7816440c2e8f26e3e5a352cd',
+      },
+      {
+        // [[GTC-494]] (3 Dec 2026, the founder's word: "yes to the others", option A: "tweaks-guard
+        // records the new schema's and migration's fingerprints"): the migration exactly as
+        // `prisma migrate dev --create-only` generated it, no hand edits; the SQL the founder
+        // approved, its 17 lines accepted as they are ("go").
+        file: 'prisma/migrations/20261203010034_gtc494_delivery_check_alert/migration.sql',
+        sha256: '9b3cadf7c0ee835d28eae2f41a1c02822b8ffa90272e227e5432b468e0ed0ece',
       },
     ],
   },

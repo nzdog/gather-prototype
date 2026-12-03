@@ -736,7 +736,10 @@ async function main() {
     else process.env.RESEND_API_KEY = savedKey;
 
     // ── Layer R: the route ───────────────────────────────────────────────
-    section('Layer R: the poll rides the drain’s tick, after it, and cannot fail it');
+    section(
+      'Layer R: the poll rides the drain’s tick, after it; a poll that throws cannot fail the run, ' +
+        'and only the failed-delivery alert’s opening run can (GTC-494)'
+    );
 
     const routeSrc = read(ROUTE);
     assert(
@@ -749,8 +752,9 @@ async function main() {
       routeSrc.indexOf('drainOnce(') < routeSrc.indexOf('pollOnce(')
     );
     assert(
-      '⚠ AND A BROKEN POLL CANNOT MAKE A WORKING DRAIN LOOK FAILED — the call is inside its own try, ' +
-        'and the reason goes on the wire rather than being swallowed',
+      '⚠ AND A POLL THAT THROWS CANNOT MAKE A WORKING DRAIN LOOK FAILED — the call is inside its own ' +
+        'try, and the reason goes on the wire rather than being swallowed (a poll that runs but ' +
+        'cannot read is judged by the failed-delivery alert, GTC-494)',
       ok(() => {
         const src = stripComments(routeSrc);
         // [[GTC-339]]: anchored on the health call, which replaced the asserted `success: true`.

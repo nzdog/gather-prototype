@@ -37,6 +37,27 @@ const TAG = `GTC492-${Date.now()}`;
 const DAY = 24 * 60 * 60 * 1000;
 /** origin/main when GTC-492 began: the merge of pull request #132 (the GTC-487 and GTC-488 close). */
 const GTC492_BASE = 'd89f5db';
+/**
+ * ⚠ [[GTC-494]] (3 Dec 2026, the founder's word: "yes to the others", option A for the older
+ * checks: each allows this ticket's files by exact path, every other file guarded as now). Layer G
+ * reads the working folder against d89f5db. GTC-494 changes the outbound-dispatch cron route (a
+ * run fails when it opens a delivery-check episode), shares the TNZ alert's one send to the
+ * founder, adds the failed-delivery alert's module under src/lib/email-delivery, adds the
+ * DeliveryCheckAlert table (its model in the schema and its one migration), and adds its own test
+ * script after this suite's line, all on purpose. G1, G4, G5 and G6 name those files out by exact
+ * path, and each must be unchanged from d89f5db to 623119f (GTC-494's base, main with this ticket
+ * merged). G7 allows exactly GTC-494's one script line and the comma it gives this suite's line.
+ * Every other file and line still reads the working folder.
+ */
+const GTC494_AT = '623119f';
+const GTC494_FILES = [
+  'prisma/schema.prisma',
+  'prisma/migrations/20261203010034_gtc494_delivery_check_alert/migration.sql',
+  'src/app/api/cron/outbound-dispatch/route.ts',
+  'src/lib/email-delivery/delivery-check-alert.ts',
+  'src/lib/sms/tnz-account-alert.ts',
+];
+const GTC494_SCRIPT = '+    "test:delivery-check-alert": "tsx tests/delivery-check-alert-test.ts"';
 const RULE = 'src/lib/assignment/same-team.ts';
 const SENTENCE = 'Person must be in the same team as the item';
 
@@ -639,11 +660,27 @@ async function main() {
   // ══ LAYER G — the files ═════════════════════════════════════════════════════════
   section('Layer G — the files, against main as this ticket began (d89f5db)');
   const baseOk = git(['cat-file', '-e', `${GTC492_BASE}^{commit}`]).status === 0;
-  const changedSrc = lines(git(['diff', '--name-only', GTC492_BASE, '--', 'src']).stdout);
+  // [[GTC-494]]: its files named out by exact path, each unchanged from d89f5db to 623119f; see the
+  // note at GTC494_AT.
+  const gtc494Ok =
+    git(['cat-file', '-e', `${GTC494_AT}^{commit}`]).status === 0 &&
+    git(['diff', '--quiet', GTC492_BASE, GTC494_AT, '--', ...GTC494_FILES]).status === 0;
+  const notGtc494 = (f: string) => !GTC494_FILES.includes(f);
+  /** True when nothing under `paths` differs from d89f5db in the working folder, GTC-494's files aside. */
+  const quietButGtc494 = (paths: string[]) => {
+    const r = git(['diff', '--name-only', GTC492_BASE, '--', ...paths]);
+    return r.status === 0 && lines(r.stdout).filter(notGtc494).length === 0;
+  };
+  const changedSrc = lines(git(['diff', '--name-only', GTC492_BASE, '--', 'src']).stdout).filter(
+    notGtc494
+  );
   const looseSrc = lines(git(['ls-files', '--others', '--exclude-standard', 'src']).stdout);
   assert(
     'G1 the one source file changed is the rule file; nothing new or loose under src',
-    baseOk && JSON.stringify(changedSrc) === JSON.stringify([RULE]) && looseSrc.length === 0,
+    baseOk &&
+      gtc494Ok &&
+      JSON.stringify(changedSrc) === JSON.stringify([RULE]) &&
+      looseSrc.length === 0,
     JSON.stringify({ changedSrc, looseSrc })
   );
   const ruleDiff = lines(git(['diff', '-U0', '--no-color', GTC492_BASE, '--', RULE]).stdout);
@@ -688,39 +725,44 @@ async function main() {
     'G4 no route file changed and none added',
     routes(null).length > 100 &&
       JSON.stringify(routes(null)) === JSON.stringify(routes(GTC492_BASE)) &&
-      git(['diff', '--quiet', GTC492_BASE, '--', 'src/app/api']).status === 0
+      gtc494Ok &&
+      quietButGtc494(['src/app/api'])
   );
   assert(
     'G5 no migration and no schema change',
-    git(['diff', '--quiet', GTC492_BASE, '--', 'prisma']).status === 0 &&
+    gtc494Ok &&
+      quietButGtc494(['prisma']) &&
       lines(git(['ls-files', '--others', '--exclude-standard', 'prisma']).stdout).length === 0
   );
   assert(
     'G6 the message rules, the send, the ledger, the share helper, the board and the screens are as at d89f5db',
-    git([
-      'diff',
-      '--quiet',
-      GTC492_BASE,
-      '--',
-      'src/lib/eligibility',
-      'src/lib/messages',
-      'src/lib/sms',
-      'src/lib/press',
-      'src/lib/preflight',
-      'src/lib/ledger.ts',
-      'src/lib/moment3',
-      'src/lib/glance',
-      'src/components',
-      'src/app',
-    ]).status === 0
+    gtc494Ok &&
+      quietButGtc494([
+        'src/lib/eligibility',
+        'src/lib/messages',
+        'src/lib/sms',
+        'src/lib/press',
+        'src/lib/preflight',
+        'src/lib/ledger.ts',
+        'src/lib/moment3',
+        'src/lib/glance',
+        'src/components',
+        'src/app',
+      ])
   );
   const pkgDiff = lines(
     git(['diff', '-U0', '--no-color', GTC492_BASE, '--', 'package.json']).stdout
   ).filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---)/.test(l));
+  // [[GTC-494]]: its one script line allowed, at most once, and with it the comma it gives this
+  // suite's line; see the note at GTC494_AT. Any other change to package.json still turns G7 red.
+  const TEAM_FENCE_LINE = '+    "test:team-fence": "tsx tests/team-fence-test.ts"';
+  const gtc494Lines = pkgDiff.filter((l) => l === GTC494_SCRIPT).length;
+  const pkgOwn = pkgDiff.filter((l) => l !== GTC494_SCRIPT);
   assert(
     'G7 package.json gains exactly one line, the script, and the line before it gains its comma',
-    pkgDiff.length === 3 &&
-      pkgDiff.includes('+    "test:team-fence": "tsx tests/team-fence-test.ts"'),
+    gtc494Lines <= 1 &&
+      pkgOwn.length === 3 &&
+      pkgOwn.includes(gtc494Lines === 1 ? `${TEAM_FENCE_LINE},` : TEAM_FENCE_LINE),
     JSON.stringify(pkgDiff)
   );
   assert(

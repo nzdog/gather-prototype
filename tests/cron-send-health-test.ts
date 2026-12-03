@@ -10,11 +10,23 @@
  * valid) never counts. The security test stays as it is."*
  *
  * THE LAYERS:
- *  P  preconditions — everything each route touches is empty outside this suite's fixtures, or stop
+ *  P  preconditions — everything each route touches is empty outside this suite's fixtures, and no
+ *     delivery-check episode is open ([[GTC-494]]), or stop
  *  R  the three routes, their `GET` imported and called in process (no HTTP, no dev server)
  *  D  the dispatchers with an injected `now`, so the text channel is deterministic at any hour
  *  U  the rule, pure
- *  S  source: the poll is not an input; success and status come from one verdict
+ *  S  source: the drain's verdict reads the drain alone; success and status come from one verdict,
+ *     which on outbound-dispatch is the drain's AND the delivery check's ([[GTC-494]])
+ *
+ * ⚠ [[GTC-494]] REVERSES THIS SUITE'S "THE POLL IS NOT AN INPUT", ON PURPOSE. Founder's written OK,
+ * 3 Dec 2026: *"Approved: the cron-send-health and delivery-poll changes, including the new cases
+ * named R5b (a second run while an episode is open) and R5c (no alert address). This deliberately
+ * reverses the GTC-289 / GTC-339 ruling that the delivery check must never fail a run."* So R5's run,
+ * whose poll cannot read the email it sent, now FAILS with a healthy drain: it opens a delivery-check
+ * episode and the founder's alert goes. R5b is a second run while that episode is open, which
+ * succeeds and sends no second alert; R5c is R5's run with GATHER_ALERT_EMAIL unset. Each removes
+ * its episode by id. The alert's address is made up, on the reserved `.test` domain, and is never
+ * printed.
  *
  * ⚠ AN APPROVED EXCEPTION TO "NO CRON AGAINST gather_dev" (founder ruling, GTC-339 plan), on three
  * conditions: layer P covers everything each route touches and stops on any non-zero count outside
@@ -43,9 +55,13 @@ for (const k of [
   'TWILIO_PHONE_NUMBER',
   'RESEND_API_KEY',
   'GATHER_LIVE_SENDS',
+  'GATHER_ALERT_EMAIL',
 ]) {
   delete process.env[k];
 }
+// [[GTC-494]] The founder's alert address, made up for this process on a reserved test domain.
+const ALERT_TO = `gtc494+alert-${Date.now().toString(36)}@example.test`;
+process.env.GATHER_ALERT_EMAIL = ALERT_TO;
 process.env.TNZ_AUTH_TOKEN = 'gtc339-fake-tnz-token';
 process.env.RESEND_API_KEY = 're_gtc339_fake_key_0000000000000000';
 process.env.UNSUBSCRIBE_TOKEN_SECRET = 'gtc339-fake-unsubscribe-secret';
@@ -100,6 +116,29 @@ const sorted = (a: string[]) => [...a].sort();
 async function main() {
   const trap = await import('./helpers/provider-trap');
   trap.installProviderTrap();
+  /*
+   * [[GTC-494]] Who each Resend send was addressed to, so R5 to R5c can show where the founder's
+   * alert went, or that it was not attempted. Never printed. The trap's fetch still takes, answers
+   * and counts every request; this only reads the send's body on the way in.
+   */
+  const resendTo: string[][] = [];
+  const trapOnly = globalThis.fetch;
+  globalThis.fetch = (async (input: any, init?: any) => {
+    const url = typeof input === 'string' ? input : (input?.url ?? String(input));
+    if (
+      /^https:\/\/api\.resend\.com\/emails\/?$/.test(url) &&
+      String(init?.method ?? 'GET').toUpperCase() === 'POST'
+    ) {
+      let to: string[] = [];
+      try {
+        to = [JSON.parse(String(init?.body ?? '{}')).to ?? []].flat().map(String);
+      } catch {
+        // An unreadable body is recorded as addressed to nobody.
+      }
+      resendTo.push(to);
+    }
+    return trapOnly(input, init);
+  }) as typeof fetch;
   const hitsSince = (n: number) =>
     trap
       .trapHits()
@@ -180,7 +219,7 @@ async function main() {
 
   // ══ LAYER P — preconditions (founder condition 1) ══════════════════════════════════════════
   // Everything each route touches, counted OUTSIDE the given fixture events.
-  async function outside(fx: string[]) {
+  async function outside(fx: string[], alerts: string[] = []) {
     const notFx = { notIn: fx };
     const now = new Date();
     const drain =
@@ -252,7 +291,15 @@ async function main() {
         eventId: notFx,
       },
     });
-    return { drain, miniSend, poll, wrapUps, decideBy, textRetries };
+    /*
+     * [[GTC-494]] — the delivery check's episode. One is account-wide: a run while one is open adds
+     * to it and sends no alert, so R5's opening run could not be shown. Only this suite's own (by id)
+     * may be open.
+     */
+    const deliveryCheckOpen = await prisma.deliveryCheckAlert.count({
+      where: { openSlot: 'OPEN', id: { notIn: alerts } },
+    });
+    return { drain, miniSend, poll, wrapUps, decideBy, textRetries, deliveryCheckOpen };
   }
   const nonZero = (c: Record<string, number>) =>
     Object.entries(c)
@@ -278,6 +325,7 @@ async function main() {
     outbound: await prisma.outboundMessage.count(),
     inviteEvents: await prisma.inviteEvent.count(),
     wrapUps: await prisma.wrapUpLink.count(),
+    deliveryCheckAlerts: await prisma.deliveryCheckAlert.count(),
   };
 
   // ── Fixtures, each removed by id ────────────────────────────────────────────────────────────
@@ -288,6 +336,8 @@ async function main() {
     links: string[];
     optOuts: string[];
     addresses: string[];
+    /** [[GTC-494]] delivery-check episodes this case's runs opened. */
+    alerts: string[];
   };
   const newFx = (): Fx => ({
     events: [],
@@ -296,11 +346,13 @@ async function main() {
     links: [],
     optOuts: [],
     addresses: [],
+    alerts: [],
   });
   let seq = 0;
   const uniq = () => `${Date.now()}-${++seq}`;
 
   async function teardown(fx: Fx) {
+    await prisma.deliveryCheckAlert.deleteMany({ where: { id: { in: fx.alerts } } });
     await prisma.wrapUpLink.deleteMany({ where: { id: { in: fx.links } } });
     await prisma.smsOptOut.deleteMany({ where: { id: { in: fx.optOuts } } });
     await prisma.emailBlock.deleteMany({ where: { address: { in: fx.addresses } } });
@@ -329,15 +381,17 @@ async function main() {
       (await prisma.user.count({ where: { id: { in: fx.users } } })) +
       (await prisma.wrapUpLink.count({ where: { id: { in: fx.links } } })) +
       (await prisma.smsOptOut.count({ where: { id: { in: fx.optOuts } } })) +
-      (await prisma.emailBlock.count({ where: { address: { in: fx.addresses } } }));
+      (await prisma.emailBlock.count({ where: { address: { in: fx.addresses } } })) +
+      (await prisma.deliveryCheckAlert.count({ where: { id: { in: fx.alerts } } }));
     const after = {
       outbound: await prisma.outboundMessage.count(),
       inviteEvents: await prisma.inviteEvent.count(),
       wrapUps: await prisma.wrapUpLink.count(),
+      deliveryCheckAlerts: await prisma.deliveryCheckAlert.count(),
     };
     assert(
       layer,
-      `${label} — restored: no fixture id survives, and the three counts are as found`,
+      `${label} — restored: no fixture id survives, and the four counts are as found`,
       left === 0 && same(Object.values(after).map(String), Object.values(before).map(String)),
       `${left} fixture row(s) left; ${JSON.stringify(before)} → ${JSON.stringify(after)}`
     );
@@ -356,7 +410,7 @@ async function main() {
     }
   }
   async function guard(layer: string, fx: Fx): Promise<boolean> {
-    const c = await outside(fx.events);
+    const c = await outside(fx.events, fx.alerts);
     const bad = nonZero(c);
     assert(
       layer,
@@ -366,6 +420,28 @@ async function main() {
     );
     return bad.length === 0;
   }
+
+  /**
+   * [[GTC-494]] The open delivery-check episode, kept on the fixture for removal by id. Layer P has
+   * just shown no other was open, so an open one is this case's.
+   */
+  async function openEpisode(fx: Fx) {
+    const ep = await prisma.deliveryCheckAlert.findUnique({ where: { openSlot: 'OPEN' } });
+    if (ep && !fx.alerts.includes(ep.id)) fx.alerts.push(ep.id);
+    return ep;
+  }
+  /** What may be printed about an episode: never an address. */
+  const episodeView = (ep: any) =>
+    ep && {
+      failedChecks: ep.failedChecks,
+      emailed: ep.emailedAt instanceof Date,
+      emailError: ep.emailError,
+    };
+  /** Where the sends since `from` went, as may be printed: how many, and which was the alert. */
+  const sendsView = (from: number) => ({
+    sends: resendTo.length - from,
+    toTheAlertAddress: resendTo.slice(from).map((to) => to.length === 1 && to[0] === ALERT_TO),
+  });
 
   /** A host with an account (the reply-to) and an event. */
   async function hostEvent(fx: Fx, o: { sentAt?: Date | null; endDate?: Date } = {}) {
@@ -632,15 +708,22 @@ async function main() {
 
     console.log('\n\x1b[1mR — the routes, gate open (liveBehindTrap)\x1b[0m\n');
 
+    /*
+     * ⚠ R5, R5b AND R5c ARE [[GTC-494]]'S, by the founder's written OK of 3 Dec 2026 (see the header).
+     * R5 asserted a 200 here before: a run whose poll could not read the email it sent was a healthy
+     * run. Now the first such run opens a delivery-check episode, emails the founder once, and fails.
+     */
     await caseOf(
       'R5',
-      'outbound-dispatch, an email accepted, then the poll reads it',
+      'outbound-dispatch, an email accepted, then the poll cannot read it: the run that opens an episode',
       async (fx) => {
         await pressed(fx, [{ email: true }]);
         if (!(await guard('R5', fx))) return;
         const n = trap.trapCount();
+        const sends = resendTo.length;
         const r = await withGate(() => drive(outboundRoute, '/api/cron/outbound-dispatch'));
-        routeHealthy('R5', 'its one email got out', r);
+        const ep = await openEpisode(fx);
+        routeFailed('R5', 'its one email got out, and the run that opens an episode fails', r, []);
         assert(
           'R5',
           'health: email 1 to send, 1 got out; text idle',
@@ -661,7 +744,174 @@ async function main() {
           ),
           JSON.stringify(r.body.poll)
         );
-        expectHits('R5', 'the send, then the poll’s read', n, [RESEND_SEND, RESEND_READ], true);
+        assert(
+          'R5',
+          'deliveryCheck: FAILING, opened by this run, open since this run, 1 failed check, the alert sent',
+          ok(
+            () =>
+              r.body.deliveryCheck.run === 'FAILING' &&
+              r.body.deliveryCheck.openedThisRun === true &&
+              r.body.deliveryCheck.open === true &&
+              r.body.deliveryCheck.since === ep!.firstFailedAt.toISOString() &&
+              r.body.deliveryCheck.failedChecks === 1 &&
+              r.body.deliveryCheck.alert === 'SENT'
+          ),
+          JSON.stringify(r.body.deliveryCheck)
+        );
+        assert(
+          'R5',
+          'one open episode, emailed, with no error recorded',
+          !!ep && ep.failedChecks === 1 && ep.emailedAt instanceof Date && ep.emailError === null,
+          JSON.stringify(episodeView(ep))
+        );
+        assert(
+          'R5',
+          'two sends: the guest’s, then the alert, to the suite’s made-up address only',
+          ok(
+            () =>
+              resendTo.length === sends + 2 &&
+              !resendTo[sends].includes(ALERT_TO) &&
+              same(resendTo[sends + 1], [ALERT_TO])
+          ),
+          JSON.stringify(sendsView(sends))
+        );
+        expectHits(
+          'R5',
+          'the send, the poll’s read, then the one alert',
+          n,
+          [RESEND_SEND, RESEND_READ, RESEND_SEND],
+          true
+        );
+      }
+    );
+
+    await caseOf('R5b', 'outbound-dispatch, a second run while the episode is open', async (fx) => {
+      await pressed(fx, [{ email: true }]);
+      if (!(await guard('R5b', fx))) return;
+      const n1 = trap.trapCount();
+      const first = await withGate(() => drive(outboundRoute, '/api/cron/outbound-dispatch'));
+      const ep1 = await openEpisode(fx);
+      assert(
+        'R5b',
+        'the first run opened the episode and failed, as R5',
+        first.status === 500 &&
+          first.body.success === false &&
+          ok(() => first.body.deliveryCheck.openedThisRun === true) &&
+          !!ep1,
+        `status ${first.status}; ${JSON.stringify(first.body.deliveryCheck)}`
+      );
+      expectHits(
+        'R5b',
+        'the first run: the send, the read, the one alert',
+        n1,
+        [RESEND_SEND, RESEND_READ, RESEND_SEND],
+        true
+      );
+
+      // A second email, accepted and never checked, so the second run's poll has one to fail on.
+      await pressed(fx, [{ email: true }]);
+      if (!(await guard('R5b', fx))) return;
+      const n2 = trap.trapCount();
+      const sends = resendTo.length;
+      const second = await withGate(() => drive(outboundRoute, '/api/cron/outbound-dispatch'));
+      const ep2 = await openEpisode(fx);
+      routeHealthy('R5b', 'the second run, with the episode still open, succeeds', second);
+      assert(
+        'R5b',
+        'its poll read one row, unreadable',
+        ok(() => second.body.poll.unreadable === 1 && second.body.poll.read === 0),
+        JSON.stringify(second.body.poll)
+      );
+      assert(
+        'R5b',
+        'deliveryCheck: FAILING, still open since the first run, not opened by this one, 2 failed checks, no alert',
+        ok(
+          () =>
+            second.body.deliveryCheck.run === 'FAILING' &&
+            second.body.deliveryCheck.open === true &&
+            second.body.deliveryCheck.openedThisRun === false &&
+            second.body.deliveryCheck.since === first.body.deliveryCheck.since &&
+            second.body.deliveryCheck.failedChecks === 2 &&
+            second.body.deliveryCheck.alert === null
+        ),
+        JSON.stringify(second.body.deliveryCheck)
+      );
+      assert(
+        'R5b',
+        'the same episode, its count risen to 2, emailed once',
+        !!ep1 &&
+          !!ep2 &&
+          ep2.id === ep1.id &&
+          ep2.failedChecks === 2 &&
+          ep2.emailedAt?.getTime() === ep1.emailedAt?.getTime() &&
+          fx.alerts.length === 1,
+        JSON.stringify(episodeView(ep2))
+      );
+      assert(
+        'R5b',
+        'no second alert: the run’s one send is the guest’s',
+        ok(() => resendTo.length === sends + 1 && !resendTo[sends].includes(ALERT_TO)),
+        JSON.stringify(sendsView(sends))
+      );
+      expectHits(
+        'R5b',
+        'the second run: its send and its read, and no alert',
+        n2,
+        [RESEND_SEND, RESEND_READ],
+        true
+      );
+    });
+
+    await caseOf(
+      'R5c',
+      'outbound-dispatch, the run that opens an episode with GATHER_ALERT_EMAIL unset',
+      async (fx) => {
+        await pressed(fx, [{ email: true }]);
+        if (!(await guard('R5c', fx))) return;
+        const n = trap.trapCount();
+        const sends = resendTo.length;
+        delete process.env.GATHER_ALERT_EMAIL;
+        let r: { status: number; body: any };
+        try {
+          r = await withGate(() => drive(outboundRoute, '/api/cron/outbound-dispatch'));
+        } finally {
+          process.env.GATHER_ALERT_EMAIL = ALERT_TO;
+        }
+        const ep = await openEpisode(fx);
+        routeFailed('R5c', 'the drain is healthy, and the opening run still fails', r, []);
+        assert(
+          'R5c',
+          'deliveryCheck: opened by this run, the alert NOT_SENT',
+          ok(
+            () =>
+              r.body.deliveryCheck.openedThisRun === true &&
+              r.body.deliveryCheck.open === true &&
+              r.body.deliveryCheck.alert === 'NOT_SENT'
+          ),
+          JSON.stringify(r.body.deliveryCheck)
+        );
+        assert(
+          'R5c',
+          'the episode records why: the setting named, no address, nothing emailed',
+          !!ep &&
+            ep.emailedAt === null &&
+            /GATHER_ALERT_EMAIL/.test(ep.emailError ?? '') &&
+            !/@/.test(ep.emailError ?? ''),
+          JSON.stringify(episodeView(ep))
+        );
+        assert(
+          'R5c',
+          'no alert was attempted: the run’s one send is the guest’s',
+          ok(() => resendTo.length === sends + 1 && !resendTo[sends].includes(ALERT_TO)),
+          JSON.stringify(sendsView(sends))
+        );
+        expectHits(
+          'R5c',
+          'the send and the poll’s read, and no alert',
+          n,
+          [RESEND_SEND, RESEND_READ],
+          true
+        );
       }
     );
 
@@ -1214,7 +1464,7 @@ async function main() {
     const healthStmt = outboundSrc.match(/const health = [^;]*;/)?.[0] ?? null;
     assert(
       'S',
-      'outbound-dispatch: the verdict is read from the drain, and nothing in it reads the poll',
+      'outbound-dispatch: the drain’s verdict is read from the drain alone, and nothing in it reads the poll',
       healthStmt !== null && /sendRunHealth\(/.test(healthStmt) && !/poll/i.test(healthStmt),
       String(healthStmt)
     );
@@ -1229,7 +1479,39 @@ async function main() {
         return /try \{/.test(around) && /catch/.test(around) && /error: message/.test(around);
       })
     );
-    for (const rel of routes) {
+    /*
+     * ⚠ [[GTC-494]], REVERSING GTC-289 / GTC-339 ON PURPOSE (founder's written OK, 3 Dec 2026). These
+     * read "success and status both come from one health.ok" for all three routes. On
+     * outbound-dispatch the one verdict is now the drain's AND the delivery check's.
+     */
+    const runStmt = outboundSrc.match(/const runOk = [^;]*;/)?.[0] ?? null;
+    assert(
+      'S',
+      'outbound-dispatch: the run’s verdict is one statement, the drain’s AND the delivery check’s, and nothing else',
+      runStmt === 'const runOk = health.ok && deliveryCheckRunHealth(deliveryCheck).ok;',
+      String(runStmt)
+    );
+    assert(
+      'S',
+      'and the delivery check is noted from the poll’s counts after the poll and before the verdict, only through the step that catches its own crash',
+      ok(() => {
+        const poll = outboundSrc.indexOf('pollOnce(');
+        const step = outboundSrc.indexOf('deliveryCheckStep(prisma, checkCounts)');
+        const verdict = outboundSrc.indexOf('sendRunHealth(');
+        return (
+          poll > 0 && step > poll && verdict > step && !/noteDeliveryCheckRun\(/.test(outboundSrc)
+        );
+      })
+    );
+    assert(
+      'S',
+      `${routes[0]}: success and status both come from that one runOk, and deliveryCheck is on the wire`,
+      /success: runOk,/.test(outboundSrc) &&
+        /status: runOk \? 200 : 500/.test(outboundSrc) &&
+        /\bdeliveryCheck,\n/.test(outboundSrc) &&
+        !/success: health\.ok/.test(outboundSrc)
+    );
+    for (const rel of routes.slice(1)) {
       const src = code(rel);
       assert(
         'S',
