@@ -28,6 +28,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { DRAIN_BATCH, drainOnce, enrolMiniSends } from '@/lib/press/dispatch';
 import { pollOnce } from '@/lib/email-delivery/delivery-poll';
+import {
+  deliveryCheckRunHealth,
+  deliveryCheckStep,
+  type DeliveryCheckCounts,
+} from '@/lib/email-delivery/delivery-check-alert';
 import { sendRunHealth } from '@/lib/send-health';
 import { cronSecretAccepted, isCronSecretConfigured } from '../cron-secret';
 import { withoutRecipientNames } from '../cron-response';
@@ -90,13 +95,18 @@ async function handleRequest(request: NextRequest) {
      * watching — and a delivery outcome is watched by nobody. So the drain runs first and the poll
      * takes what is left of the tick, with a batch a quarter of the drain's for the same reason.
      *
-     * ⚠ AND A BROKEN POLL MUST NOT MAKE A WORKING DRAIN LOOK FAILED. The drain's rows are already
-     * committed by the time this runs, so a throw here would 500 a tick that did its job. The reason
-     * is carried in the response instead of being swallowed — record inside, decide outside.
+     * ⚠ AND A POLL THAT THROWS MUST NOT MAKE A WORKING DRAIN LOOK FAILED. The drain's rows are
+     * already committed by the time this runs, so a throw here would 500 a tick that did its job.
+     * The reason is carried in the response instead of being swallowed — record inside, decide
+     * outside. (A poll that RUNS but cannot read is a different thing, judged below by the
+     * failed-delivery alert.)
      */
     let poll: object = { skipped: true };
+    let checkCounts: DeliveryCheckCounts | null = null;
     try {
-      poll = withoutRecipientNames(await pollOnce(prisma));
+      const counted = withoutRecipientNames(await pollOnce(prisma));
+      checkCounts = counted;
+      poll = counted;
     } catch (pollError) {
       const message = pollError instanceof Error ? pollError.message : 'Unknown error';
       console.error('[Cron OutboundDispatch] delivery poll failed:', message);
@@ -104,26 +114,51 @@ async function handleRequest(request: NextRequest) {
     }
 
     /*
-     * [[GTC-339]] — `success` IS DERIVED FROM THE DRAIN, PER CHANNEL, NEVER ASSERTED. This route
-     * answered 200 with `success: true` however many of its sends failed. Founder ruling Q1: the run
-     * fails when, on either channel, it had sends to make and none got out (`sendRunHealth`). 500, as
-     * the nudges route and this route's own error path use, so alerting needs no change.
+     * [[GTC-494]] — THE FAILED-DELIVERY ALERT (option C of the 3 Dec 2026 delivery check).
+     * `deliveryCheckStep` reads the poll's counts: the first run whose checks all failed opens an
+     * episode and emails the founder once; a run with a successful check closes it. A poll that threw
+     * passes no counts, and changes nothing.
      *
-     * ⚠ THE POLL IS NOT AN INPUT, for the reason above its `try`: the verdict reads the drain's tally
-     * alone, so a broken poll cannot fail a working drain.
+     * ⚠ THIS REVERSES [[GTC-289]] AND [[GTC-339]]'S "THE POLL IS NOT AN INPUT", ON PURPOSE. Founder
+     * ruling, 3 Dec 2026: *"Only the run that opens an episode fails: success false, with an error
+     * code and the deliveryCheck section. Runs that come after, while the episode stays open, still
+     * return success."* A run failing every two minutes would send about 720 failure emails a day,
+     * and the scheduler may switch the job off after repeated failures, stopping invitations too.
+     *
+     * ⚠ AND A STEP THAT CRASHES DOES NOT FAIL THE RUN. Founder ruling, 3 Dec 2026: *"If the alert
+     * step itself crashes, the run does NOT fail."* `deliveryCheckStep` catches it, reports it in the
+     * `deliveryCheck` section and logs one line beginning "[DeliveryCheckAlert] step crashed"; the
+     * verdict below is then the drain's alone. A step broken on every run would otherwise fail every
+     * run, which is the scheduler risk again. The one exception, also ruled 3 Dec 2026: a crash just
+     * after this run opened an episode is the opening run, and fails.
+     */
+    const deliveryCheck = await deliveryCheckStep(prisma, checkCounts);
+
+    /*
+     * [[GTC-339]] — THE DRAIN'S VERDICT IS DERIVED FROM THE DRAIN, PER CHANNEL, NEVER ASSERTED. This
+     * route answered 200 with `success: true` however many of its sends failed. Founder ruling Q1:
+     * the drain fails when, on either channel, it had sends to make and none got out
+     * (`sendRunHealth`). It still reads the drain's tally alone, and stays on the wire as `health`.
+     *
+     * The RUN's verdict is the drain's AND the delivery check's (`deliveryCheckRunHealth` in
+     * `src/lib/email-delivery/delivery-check-alert.ts`), and the delivery check fails only the run
+     * that opened an episode. 500, as the nudges route and this route's own error path use, so
+     * alerting needs no change.
      */
     const health = sendRunHealth(tally);
+    const runOk = health.ok && deliveryCheckRunHealth(deliveryCheck).ok;
 
     // GTC-270 finding 2: every cron route puts the same shape on the wire, so a later `errors`
     // array added to this dispatcher cannot leak a recipient by default.
     return NextResponse.json(
       {
-        success: health.ok,
+        success: runOk,
         ...withoutRecipientNames(result),
         health: { ...tally, failedChannels: health.failedChannels },
         poll,
+        deliveryCheck,
       },
-      { status: health.ok ? 200 : 500 }
+      { status: runOk ? 200 : 500 }
     );
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';

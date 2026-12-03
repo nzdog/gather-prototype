@@ -85,14 +85,21 @@ export function tnzAlertWords(
   };
 }
 
-/** One attempt. The address is never logged or returned. */
-async function sendAlertEmail(
-  kind: TnzAlertKind,
-  firstSeenAt: Date
-): Promise<{ ok: true } | { ok: false; error: string }> {
+/**
+ * One attempt to email the founder, at `GATHER_ALERT_EMAIL`. The address is never logged or returned.
+ *
+ * ⚠ SHARED SINCE THE FAILED-DELIVERY ALERT (GTC-494, option C of the 3 Dec 2026 delivery check):
+ * `noteDeliveryCheckRun` in `src/lib/email-delivery/delivery-check-alert.ts` sends through
+ * here too. Founder ruling, 3 Dec 2026: *"no new key, no new permission and no new read call. The
+ * alert is one email per episode through the existing send path."* So this stays the one place an
+ * alert reaches Resend, and `tests/demo-sandbox-test.ts`'s census of Resend call sites is unchanged.
+ */
+export async function sendFounderAlert(words: {
+  subject: string;
+  text: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
   const to = process.env[ALERT_EMAIL_SETTING];
   if (!to || to.trim() === '') return { ok: false, error: `${ALERT_EMAIL_SETTING} is not set` };
-  const words = tnzAlertWords(kind, firstSeenAt);
   try {
     const resend = getResendClient();
     const response = await resend.emails.send({
@@ -177,7 +184,7 @@ export async function noteTnzSightings(
       out[kind] = 'ALREADY_OPEN';
       continue;
     }
-    const sent = await sendAlertEmail(kind, now);
+    const sent = await sendFounderAlert(tnzAlertWords(kind, now));
     await db.tnzAccountAlert.update({
       where: { id: episodeId },
       data: sent.ok ? { emailedAt: new Date() } : { emailError: sent.error },

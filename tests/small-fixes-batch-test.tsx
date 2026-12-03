@@ -54,6 +54,27 @@ const MERGED_MAIN = 'fa987f5';
  * fixed commit. K1's "nothing untracked" still reads the working folder.
  */
 const GTC492_AT = 'd89f5db';
+/**
+ * ⚠ [[GTC-494]] (3 Dec 2026, the founder's word: "yes to the others", option A for the older
+ * checks: each allows this ticket's files by exact path, every other file guarded as now). K3 and
+ * K5 read the working folder against BASE. GTC-494 adds the DeliveryCheckAlert table (its model in
+ * the schema and its one migration), changes the outbound-dispatch cron route (a run fails when it
+ * opens a delivery-check episode), shares the TNZ alert's one send to the founder, and adds the
+ * failed-delivery alert's module under src/lib/email-delivery, all on purpose. The two prisma files
+ * are named out of K3 and the three source files out of K5, each by exact path, and all five must
+ * be unchanged from BASE to 623119f (GTC-494's base, main with GTC-492 merged). Every other file
+ * on those lists still reads the working folder, and K3's "nothing untracked" too.
+ */
+const GTC494_AT = '623119f';
+const GTC494_PRISMA = [
+  'prisma/schema.prisma',
+  'prisma/migrations/20261203010034_gtc494_delivery_check_alert/migration.sql',
+];
+const GTC494_SRC = [
+  'src/app/api/cron/outbound-dispatch/route.ts',
+  'src/lib/email-delivery/delivery-check-alert.ts',
+  'src/lib/sms/tnz-account-alert.ts',
+];
 const TAG = `S487${Date.now().toString(36)}`;
 const VAR = 'GATHER_SESSIONS';
 const FIXTURE_FILE =
@@ -931,10 +952,15 @@ async function main() {
     'no new route: the route files are 89da9a3’s',
     routesAt(null).length > 100 && JSON.stringify(routesAt(null)) === JSON.stringify(routesAt(BASE))
   );
+  // [[GTC-494]]: its two prisma files out by exact path, unchanged BASE to 623119f; see the note
+  // at GTC494_AT.
+  const prismaNow = git(['diff', '--name-only', BASE, '--', 'prisma']);
   check(
     'K3',
     'no migration and no schema change: prisma is as at 89da9a3',
-    gitOk(['diff', '--quiet', BASE, '--', 'prisma']) &&
+    prismaNow !== null &&
+      lines(prismaNow).filter((f) => !GTC494_PRISMA.includes(f)).length === 0 &&
+      gitOk(['diff', '--quiet', BASE, GTC494_AT, '--', ...GTC494_PRISMA]) &&
       lines(git(['ls-files', '--others', '--exclude-standard', 'prisma'])).length === 0
   );
   check(
@@ -953,35 +979,38 @@ async function main() {
       'src/app/api/events/[id]/suggest-resolution',
     ])
   );
+  // [[GTC-494]]: its three source files out by exact path, each under a K5 folder, unchanged BASE
+  // to 623119f; see the note at GTC494_AT. The same list, now asked for names.
+  const K5_PATHS = [
+    'src/lib/sms',
+    'src/lib/messages',
+    'src/lib/eligibility',
+    'src/lib/email-delivery',
+    'src/lib/email.ts',
+    'src/lib/press',
+    'src/lib/preflight',
+    'src/lib/decide-by.ts',
+    'src/lib/live-sends.ts',
+    'src/lib/glance',
+    'src/lib/guest',
+    'src/lib/sessions',
+    'src/lib/auth',
+    'src/app/api/cron',
+    'src/app/api/events/[id]/send',
+    'src/app/api/events/[id]/trigger-nudges',
+    'src/app/api/p',
+    'src/app/api/c',
+    'src/app/p',
+    'middleware.ts',
+  ];
+  const k5Now = git(['diff', '--name-only', BASE, '--', ...K5_PATHS]);
   check(
     'K5',
     'the send, the nudges, the decide-by clock, the opt-outs, the board’s read and the guest routes: as at 89da9a3',
-    gitOk([
-      'diff',
-      '--quiet',
-      BASE,
-      '--',
-      'src/lib/sms',
-      'src/lib/messages',
-      'src/lib/eligibility',
-      'src/lib/email-delivery',
-      'src/lib/email.ts',
-      'src/lib/press',
-      'src/lib/preflight',
-      'src/lib/decide-by.ts',
-      'src/lib/live-sends.ts',
-      'src/lib/glance',
-      'src/lib/guest',
-      'src/lib/sessions',
-      'src/lib/auth',
-      'src/app/api/cron',
-      'src/app/api/events/[id]/send',
-      'src/app/api/events/[id]/trigger-nudges',
-      'src/app/api/p',
-      'src/app/api/c',
-      'src/app/p',
-      'middleware.ts',
-    ])
+    GTC494_SRC.every((f) => K5_PATHS.some((p) => f.startsWith(`${p}/`))) &&
+      gitOk(['diff', '--quiet', BASE, GTC494_AT, '--', ...GTC494_SRC]) &&
+      k5Now !== null &&
+      lines(k5Now).filter((f) => !GTC494_SRC.includes(f)).length === 0
   );
   // [[GTC-488]]: against main as merged in (MERGED_MAIN); see the note there.
   const pkgDiff = lines(

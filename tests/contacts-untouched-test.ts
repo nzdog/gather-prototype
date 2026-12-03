@@ -182,6 +182,15 @@ const GTC481_SRC = [
   'src/app/p/[token]/layout.tsx',
   'src/components/sessions/GuestSessions.tsx',
 ];
+/*
+ * ⚠ ONE NAMED FILE AT [[GTC-494]] (3 Dec 2026, the founder's word: "yes to the others", option A
+ * for the older checks: each allows this ticket's files by exact path, every other file guarded as
+ * now). The failed-delivery alert's module imports the database client and writes to the server
+ * log on purpose (it is server code, run by the outbound-dispatch cron route), so it is named out
+ * of the new files' scans (N) by its exact path, as GTC-478's route is. GTC-494 adds no other src
+ * file.
+ */
+const GTC494_SRC = ['src/lib/email-delivery/delivery-check-alert.ts'];
 const newSrc = added.filter(
   (p) =>
     p.startsWith('src/') &&
@@ -191,6 +200,7 @@ const newSrc = added.filter(
     !GTC479_SRC.includes(p) &&
     !GTC480_SRC.includes(p) &&
     !GTC481_SRC.includes(p) &&
+    !GTC494_SRC.includes(p) &&
     fs.existsSync(onDisk(p))
 );
 
@@ -301,7 +311,17 @@ function main() {
       // the decide-by finder and sender each load the dish's session date, one select each.
       // tests/tweaks-guard-test.ts pins both files whole, the finder as 21a9577 plus that one line,
       // the sender by hash.
-      Z7: ['src/lib/sms/decide-by-eligibility.ts', 'src/lib/sms/decide-by-sender.ts'],
+      // ⚠ [[GTC-494]] (3 Dec 2026, the founder's word: "yes to the others", option A for the older
+      // checks: each allows this ticket's files by exact path, every other file guarded as now):
+      // the outbound-dispatch run fails when it opens a delivery-check episode (Z8, the cron route),
+      // and the TNZ alert's one send to the founder is shared with the new alert (Z7). Each is named
+      // out by its exact path; every other file in src/lib/sms and src/app/api/cron is still frozen.
+      Z7: [
+        'src/lib/sms/decide-by-eligibility.ts',
+        'src/lib/sms/decide-by-sender.ts',
+        'src/lib/sms/tnz-account-alert.ts',
+      ],
+      Z8: ['src/app/api/cron/outbound-dispatch/route.ts'],
     };
     // ⚠ Z9 ASKED FROM THE BASE TO c686175 SINCE [[GTC-478]] (the founder's ruling 2 on its plan; see
     // GTC478_FROZEN above): GTC-478's migration is in prisma/ on purpose. Every other zone reads the

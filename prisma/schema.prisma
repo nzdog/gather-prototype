@@ -1523,6 +1523,40 @@ model TnzAccountAlert {
   @@index([outboundMessageId])
 }
 
+/// [[GTC-494]] THE FAILED-DELIVERY ALERT (option C of the 3 Dec 2026 delivery check) —
+/// ONE EPISODE OF GATHER BEING UNABLE TO READ WHAT HAPPENED TO THE EMAILS IT SENT. From the first
+/// failed delivery check until one succeeds. The founder is emailed once, when it opens.
+///
+/// The same shape as `TnzAccountAlert`, in its own table: that table's name would mislead, and
+/// GTC-290's suite stops whenever any of its rows is open. Account-wide, so no event, no person and
+/// no link to any message: it names no guest. The writer is `noteDeliveryCheckRun` in
+/// `src/lib/email-delivery/delivery-check-alert.ts`, and nothing else writes it.
+model DeliveryCheckAlert {
+  id String @id @default(cuid())
+
+  /// ⚠ THE "ONCE". "OPEN" while the episode is open, NULL once it closes. UNIQUE, so at most one
+  /// open episode: inserting the row is the claim, as `TnzAccountAlert.openKind` is, and two
+  /// overlapping runs cannot both open one — so they cannot both email. Postgres lets any number of
+  /// NULLs share a unique column, so closed episodes keep their rows.
+  openSlot String? @unique
+
+  /// The first failed check of the episode: the email's "Failing since".
+  firstFailedAt  DateTime  @default(now())
+  /// The latest failing run.
+  lastFailedAt   DateTime
+  /// Every failed check in the episode, counted: the opening run's and each later failing run's.
+  failedChecks   Int       @default(0)
+  /// The email's "Emails affected" when the episode opened: accepted emails still inside their
+  /// 24-hour checking window.
+  emailsAffected Int       @default(0)
+  /// When a successful check closed it.
+  closedAt       DateTime?
+
+  /// The one attempt: when the email went, or why it did not. Never the address.
+  emailedAt  DateTime?
+  emailError String?
+}
+
 model AccessToken {
   id        String     @id @default(cuid())
   token     String     @unique

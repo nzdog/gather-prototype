@@ -1216,10 +1216,25 @@ async function main() {
     addedLines.length > 0 && !addedLines.some((l) => /remind|chase/i.test(l)),
     addedLines.filter((l) => /remind|chase/i.test(l))
   );
+  // ⚠ TWO FILES ASKED AT A FIXED COMMIT SINCE [[GTC-494]] (3 Dec 2026, the founder's word: "yes to
+  // the others", option A for the older checks: each allows this ticket's files by exact path,
+  // every other file guarded as now). GTC-494 adds the DeliveryCheckAlert table on purpose: its
+  // model in the schema and its one migration. Those two files are named out of the working-folder
+  // comparison by exact path, and must be unchanged from 6e84218 to 623119f (GTC-494's base, main
+  // with GTC-492 merged); tests/tweaks-guard-test.ts pins both by hash. Every other file under
+  // prisma/ is still compared in the working folder, and nothing may be untracked there.
+  const GTC494_AT = '623119f';
+  const GTC494_PRISMA = [
+    'prisma/schema.prisma',
+    'prisma/migrations/20261203010034_gtc494_delivery_check_alert/migration.sql',
+  ];
+  const prismaNow = git(['diff', '--name-only', BASE, '--', 'prisma']);
   check(
     `K${++k}`,
     'no migration: the schema and its migrations are as at 6e84218, nothing untracked there',
-    git(['diff', '--quiet', BASE, '--', 'prisma']) !== null &&
+    prismaNow !== null &&
+      prismaNow.split('\n').filter((f) => f && !GTC494_PRISMA.includes(f)).length === 0 &&
+      git(['diff', '--quiet', BASE, GTC494_AT, '--', ...GTC494_PRISMA]) !== null &&
       (git(['ls-files', '--others', '--exclude-standard', 'prisma']) ?? 'x').trim() === ''
   );
   const listNow = JSON.parse(read('route-classifications.json') || '[]');
