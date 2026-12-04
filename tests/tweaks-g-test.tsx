@@ -496,6 +496,18 @@ export const CHECKS = {
 };
 // ── CHECKS-END ───────────────────────────────────────────────────────────────
 
+/**
+ * ⚠ [[GTC-495]] (4 Dec 2026, the founder's word before its build commit: "The commit's files:
+ * accepted as you list them. List f less strip.ts, plus the eight older test files holding the
+ * moved checks, and those moves"; option A, as GTC-494's were).
+ * GTC-495 changes the board on purpose: on the host's own board after the send her own strip opens
+ * her room ("Yes" and "Take me off it") and the colour key gains a sixth row. P1 reads the board as
+ * at 38fabf3, GTC-495's base, instead of the working folder: still byte for byte as at Ticket H's
+ * code commit. P2 still reads the working folder. What the board does now is checked by
+ * test:host-own-items. Nothing else in this list moves.
+ */
+const GTC495_AT = '38fabf3';
+
 function layerP(island: string, islandBase: string) {
   section('P — the sources, against Part A’s tip (4851b3f)');
   // [[GTC-423]]: the board as at Ticket H's code commit, and as at 4851b3f just before it.
@@ -625,11 +637,13 @@ function layerP(island: string, islandBase: string) {
   const changedSince = UNCHANGED.filter(
     (f) =>
       !CHECKS.same(
-        f === OLD_DASHBOARD
-          ? withoutGtc475(read(f))
-          : f === MOMENT2
-            ? withoutGtc480(withoutGtc488PlanView(read(f)))
-            : read(f),
+        f === BOARD
+          ? atRef(GTC495_AT, f) // [[GTC-495]]: at its base; see the note there.
+          : f === OLD_DASHBOARD
+            ? withoutGtc475(read(f))
+            : f === MOMENT2
+              ? withoutGtc480(withoutGtc488PlanView(read(f)))
+              : read(f),
         atRef(f === BOARD ? CODE_H : BASE, f)
       ) ||
       (f === BOARD && !CHECKS.same(atRef(`${CODE_H}^`, f), atRef(BASE, f)))

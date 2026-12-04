@@ -480,13 +480,26 @@ export const CHECKS = {
 };
 // ── CHECKS-END ───────────────────────────────────────────────────────────────
 
+/**
+ * ⚠ [[GTC-495]] (4 Dec 2026, the founder's word before its build commit: "The commit's files:
+ * accepted as you list them. List f less strip.ts, plus the eight older test files holding the
+ * moved checks, and those moves"; option A, as GTC-494's were).
+ * GTC-495 changes the board on purpose: on the host's own board after the send her own strip opens
+ * her room ("Yes" and "Take me off it") and the colour key gains a sixth row, and this suite draws
+ * the host's own board after the send. P1 reads the board as at 38fabf3, GTC-495's base, and R3
+ * draws the board as at 38fabf3 beside the board as at 6b8c4ab, instead of the working folder: still
+ * exactly Ticket H's pieces, and only the row between them. P2, P3, R1 and R2 still read and draw
+ * the working folder. What the board does now is checked by test:host-own-items.
+ */
+const GTC495_AT = '38fabf3';
+
 function layerP() {
   section('P — the sources, against Batch 2’s tip (6b8c4ab)');
   const board = read(BOARD);
   assert(
     'P',
     'P1 the board is 6b8c4ab’s file with exactly Ticket H’s pieces, byte for byte: the one constant (and its comment) after the imports, the row’s gap-2, and the four className props of the row given the constant',
-    CHECKS.exactly(board, atRef(BASE, BOARD))
+    CHECKS.exactly(atRef(GTC495_AT, BOARD), atRef(BASE, BOARD)) // [[GTC-495]]: see GTC495_AT
   );
   assert(
     'P',
@@ -599,6 +612,10 @@ function layerR() {
   const plannedBase = drawBoard(Base);
   const io = drawBoard(Now, { invitesOnly: true });
   const ioBase = drawBoard(Base, { invitesOnly: true });
+  // [[GTC-495]]: R3 draws the board as at its base; see the note at GTC495_AT.
+  const AtGtc495 = compile(atRef(GTC495_AT, BOARD));
+  const plannedAtGtc495 = drawBoard(AtGtc495);
+  const ioAtGtc495 = drawBoard(AtGtc495, { invitesOnly: true });
   assert(
     'R',
     'R1 the row, closed, exactly: one <div class="mt-2 flex flex-wrap gap-2"> holding, as its own children and nothing else, the two closed fold-outs (details and summary, the marker hidden), the two links (their words and addresses as before) and the print button, each with the one class',
@@ -618,8 +635,8 @@ function layerR() {
     'R3 CONTROL: at 6b8c4ab the row was the quiet links (gap-x-4 gap-y-1, small grey underlined words), and the board drawn now is the board drawn then but for the row, planned and invites-only alike',
     ok(
       () =>
-        CHECKS.onlyTheRow(planned, plannedBase, ROW_NOW, ROW_BASE) &&
-        CHECKS.onlyTheRow(io, ioBase, ROW_IO_NOW, ROW_IO_BASE)
+        CHECKS.onlyTheRow(plannedAtGtc495, plannedBase, ROW_NOW, ROW_BASE) &&
+        CHECKS.onlyTheRow(ioAtGtc495, ioBase, ROW_IO_NOW, ROW_IO_BASE)
     )
   );
 }

@@ -1945,6 +1945,29 @@ async function main() {
     const gtc494Ok =
       git(['cat-file', '-e', `${GTC494_AT}^{commit}`]).status === 0 &&
       git(['diff', '--quiet', GTC472_BASE, GTC494_AT, '--', ...GTC494_FILES]).status === 0;
+    // ⚠ AND SEVEN FILES ASKED AT A FIXED COMMIT SINCE [[GTC-495]] (4 Dec 2026, the founder's word
+    // before its build commit: "The commit's files: accepted as you list them. List f less strip.ts,
+    // plus the eight older test files holding the moved checks, and those moves"; option A, as
+    // GTC-494's were). GTC-495 changes them on purpose: the host
+    // answers for her own items on the board after the send ("Yes" on the assign route's new PATCH,
+    // "Take me off it" its existing DELETE), her own room on her own board, the key's sixth row, and
+    // her own strip left out of the replay. They are taken out of the live list by exact name, and
+    // must be unchanged from this base to 38fabf3, GTC-495's base. What they do now is checked by
+    // test:host-own-items. Everything else on J2, the rest of src/lib/glance and src/components/glance
+    // included, stays live.
+    const GTC495_AT = '38fabf3';
+    const GTC495_FILES = [
+      'src/app/api/events/[id]/items/[itemId]/assign/route.ts',
+      'src/components/glance/GlanceBoard.tsx',
+      'src/components/glance/GlanceLive.tsx',
+      'src/components/glance/HostOwnItems.tsx',
+      'src/components/glance/own-items.ts',
+      'src/lib/glance/actions.ts',
+      'src/lib/glance/replay.ts',
+    ];
+    const gtc495Ok =
+      git(['cat-file', '-e', `${GTC495_AT}^{commit}`]).status === 0 &&
+      git(['diff', '--quiet', GTC472_BASE, GTC495_AT, '--', ...GTC495_FILES]).status === 0;
     const changed = git(['diff', '--name-only', GTC472_BASE, '--', ...FORBIDDEN])
       .stdout.split('\n')
       .filter(
@@ -1955,7 +1978,8 @@ async function main() {
           !GTC485_FILES.includes(f) &&
           !GTC488_FILES.includes(f) &&
           !GTC492_FILES.includes(f) &&
-          !GTC494_FILES.includes(f)
+          !GTC494_FILES.includes(f) &&
+          !GTC495_FILES.includes(f)
       )
       .join('\n');
     const untracked = git([
@@ -1975,6 +1999,7 @@ async function main() {
         gtc488Ok &&
         gtc492Ok &&
         gtc494Ok &&
+        gtc495Ok &&
         changed === '' &&
         untracked === '',
       `${changed} ${untracked}`

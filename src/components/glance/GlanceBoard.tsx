@@ -68,6 +68,8 @@ import type { GlanceAssignable } from '@/lib/glance/actions';
 import { assistantMessage, findCriticalRedHits } from './assistant';
 import PersonSurface, { type PersonSurfaceProps } from './PersonSurface';
 import GlancePersonReading from './GlancePersonReading';
+import HostOwnItems from './HostOwnItems';
+import { OWN_KEY_ROW, opensOwnRoom, ownRoomFor, ownRoomOn } from './own-items';
 import { readingPanelFor, type ReadingPlace } from './reading';
 import PrintListDoor from './PrintListDoor';
 import EventSearch from './EventSearch';
@@ -289,6 +291,7 @@ function Strip({
   sticky,
   now,
   place,
+  ownRoom,
 }: {
   person: GlancePerson;
   action: Omit<PersonSurfaceProps, 'person' | 'className' | 'children'>;
@@ -296,6 +299,8 @@ function Strip({
   now: Date;
   /** [[GTC-387]] — where the board is, for the reading room's one link. */
   place: ReadingPlace;
+  /** [[GTC-495]] — is her own room on this board (her own board, after the send)? */
+  ownRoom: boolean;
 }) {
   /*
     RULING 23's OVERLAY, APPLIED ONCE AND HERE.
@@ -364,6 +369,26 @@ function Strip({
     );
   }
 
+  /*
+    [[GTC-495]] — HER OWN STRIP, ON HER OWN BOARD, AFTER THE SEND: her room, with "Yes" and "Take me
+    off it" on each of her items, instead of the reading room. The same door, tint and words; only the
+    room differs. A co-host's board and the board before the send keep the reading room (R1, R2), and
+    `GlancePersonReading` keeps no controls at all.
+  */
+  if (panel === 'reading' && ownRoom && opensOwnRoom(person)) {
+    return (
+      <HostOwnItems
+        room={ownRoomFor(person)}
+        eventId={action.eventId}
+        personEventId={person.personEventId}
+        state={person.state}
+        className={className}
+      >
+        <StripBody person={person} />
+      </HostOwnItems>
+    );
+  }
+
   if (panel === 'reading') {
     return (
       <GlancePersonReading
@@ -398,12 +423,14 @@ function HouseholdCard({
   sticky,
   now,
   place,
+  ownRoom,
 }: {
   household: GlanceHousehold;
   action: Omit<PersonSurfaceProps, 'person' | 'className' | 'children'>;
   sticky: ReadonlySet<string>;
   now: Date;
   place: ReadingPlace;
+  ownRoom: boolean;
 }) {
   return (
     <div
@@ -433,6 +460,7 @@ function HouseholdCard({
             sticky={sticky}
             now={now}
             place={place}
+            ownRoom={ownRoom}
           />
         ))}
       </div>
@@ -462,6 +490,8 @@ export default function GlanceBoard({
   const place: ReadingPlace = { eventId: glance.eventId, invitesOnly };
   // [[GTC-394]] tweak 1: the flag the payload already carries, read off the people it holds.
   const unhousedHasHost = glance.unhoused.some((p) => p.isHost);
+  // [[GTC-495]] R2 and R12 — her own room and the key's sixth row: her own board, after the send.
+  const ownRoom = ownRoomOn(actorRole, afterPress);
   // Everything a red strip's door needs, assembled once. The pool is the same array for
   // every island; see PersonSurface's header for the trade that buys.
   const action = {
@@ -595,6 +625,7 @@ export default function GlanceBoard({
               sticky={sticky}
               now={now}
               place={place}
+              ownRoom={ownRoom}
             />
           ))}
 
@@ -626,6 +657,7 @@ export default function GlanceBoard({
                     sticky={sticky}
                     now={now}
                     place={place}
+                    ownRoom={ownRoom}
                   />
                 ))}
               </div>
@@ -676,6 +708,19 @@ export default function GlanceBoard({
                 {row.words}
               </p>
             ))}
+            {/*
+              [[GTC-495]] W8 — the sixth row, on her own board after the send only (R12): what her own
+              amber means. Not one of the five ruled rows, so not `data-colour-key-row`; a co-host's
+              board has none (a ruled gap, recorded in the ticket).
+            */}
+            {ownRoom ? (
+              <p
+                data-colour-key-own=""
+                className={`m-0 rounded-md px-2.5 py-1.5 text-[13px] leading-snug ${STRIP_TONE[OWN_KEY_ROW.state].className}`}
+              >
+                {OWN_KEY_ROW.words}
+              </p>
+            ) : null}
           </div>
         </details>
 

@@ -251,6 +251,12 @@ export function deriveReplay(
   ];
 
   for (const person of people) {
+    /*
+     * [[GTC-495]] R9 — THE HOST'S OWN STRIP NEVER PLAYS, for anyone. After the send her rows move
+     * only when she answers them on the board or takes herself off one, and Ruling 22 says your own
+     * decisions aren't news to you. The board she is looking at shows them; nothing replays them.
+     */
+    if (person.isHost) continue;
     // FAIL-SAFE SILENT. A person the rewind could not resolve is dropped rather than guessed
     // at: silence is the recoverable failure, a wrong spark is not.
     if (past.ambiguous.has(person.personEventId)) continue;

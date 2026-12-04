@@ -75,6 +75,23 @@ const GTC494_SRC = [
   'src/lib/email-delivery/delivery-check-alert.ts',
   'src/lib/sms/tnz-account-alert.ts',
 ];
+/**
+ * ⚠ [[GTC-495]] (4 Dec 2026, the founder's word before its build commit: "The commit's files:
+ * accepted as you list them. List f less strip.ts, plus the eight older test files holding the
+ * moved checks, and those moves"; option A, as GTC-494's were).
+ * K5 reads the working folder against BASE. GTC-495 changes four files under src/lib/glance on
+ * purpose (after the send the host's own unanswered row is amber and hers to answer; her amber is in
+ * none of the top line's parts; her yes and "Take me off it" on the board; her own strip left out of
+ * the replay). They are named out of K5 by exact path, and each must be unchanged from BASE to
+ * 38fabf3 (GTC-495's base). Every other file on K5's list still reads the working folder.
+ */
+const GTC495_AT = '38fabf3';
+const GTC495_SRC = [
+  'src/lib/glance/actions.ts',
+  'src/lib/glance/read.ts',
+  'src/lib/glance/replay.ts',
+  'src/lib/glance/state.ts',
+];
 const TAG = `S487${Date.now().toString(36)}`;
 const VAR = 'GATHER_SESSIONS';
 const FIXTURE_FILE =
@@ -1009,8 +1026,11 @@ async function main() {
     'the send, the nudges, the decide-by clock, the opt-outs, the board’s read and the guest routes: as at 89da9a3',
     GTC494_SRC.every((f) => K5_PATHS.some((p) => f.startsWith(`${p}/`))) &&
       gitOk(['diff', '--quiet', BASE, GTC494_AT, '--', ...GTC494_SRC]) &&
+      // [[GTC-495]]: its four files out by exact path, unchanged BASE to 38fabf3; see GTC495_AT.
+      GTC495_SRC.every((f) => K5_PATHS.some((p) => f.startsWith(`${p}/`))) &&
+      gitOk(['diff', '--quiet', BASE, GTC495_AT, '--', ...GTC495_SRC]) &&
       k5Now !== null &&
-      lines(k5Now).filter((f) => !GTC494_SRC.includes(f)).length === 0
+      lines(k5Now).filter((f) => !GTC494_SRC.includes(f) && !GTC495_SRC.includes(f)).length === 0
   );
   // [[GTC-488]]: against main as merged in (MERGED_MAIN); see the note there.
   const pkgDiff = lines(

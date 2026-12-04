@@ -143,7 +143,11 @@ export type RedReason = (typeof RED_REASONS)[number];
 
 /** Why a row is amber or green. */
 export type SettledReason = 'ACCEPTED';
-export type MovingReason = 'AWAITING_REPLY' | 'MAYBE_LIVE';
+/**
+ * [[GTC-495]] adds `HOST_TO_ANSWER`: the host's own row after the send, waiting for her yes on the
+ * board. Amber, and the one amber that does NOT mean Gather is chasing (see `hostAnswersHere`).
+ */
+export type MovingReason = 'AWAITING_REPLY' | 'MAYBE_LIVE' | 'HOST_TO_ANSWER';
 
 /** Why a PERSON reads as they do, including the two reasons no row can carry. */
 export type PersonReason =
@@ -361,6 +365,10 @@ export interface GlancePersonContext {
   /**
    * GTC-256 Ruling 5: the host never receives her own ask. An unanswered row of hers is
    * therefore not a row Gather is chasing — see `deriveItemState`.
+   *
+   * ⚠ [[GTC-495]] — AFTER THE SEND HER UNANSWERED ROW IS HERS TO ANSWER ON THE BOARD, and reads
+   * amber until she says yes (`hostAnswersHere`). Ruling 5's "never receives her own ask" stands:
+   * nothing is sent to her. Before the send her rows read exactly as they did.
    */
   isHost: boolean;
   exhaustion: ExhaustionFact | null;
@@ -634,18 +642,45 @@ export function worstItemState(states: readonly ItemState[]): ItemState | null {
  * recorded under "Ruling 15 — measured divergence" in `docs/tickets/GTC-192.md`, and the
  * boundary itself is pinned by the `Ruling 15` assertions in `tests/glance-read-test.ts`.
  *
- * THE HOST'S UNANSWERED ROW IS NOT AMBER. Amber means Gather has a next move; GTC-256
- * Ruling 5 says it never has one for her, and Ruling 4 says she holds items "silently:
+ * BEFORE THE SEND, THE HOST'S UNANSWERED ROW IS NOT AMBER. Amber means Gather has a next move;
+ * GTC-256 Ruling 5 says it never has one for her, and Ruling 4 says she holds items "silently:
  * they appear on her own plan rather than arriving as an ask". So the pick is the decision,
  * and PENDING on her row is settled rather than awaited. Every other response reads the
  * same for her as for anyone.
+ *
+ * ⚠ [[GTC-495]] — SUPERSEDED AFTER THE SEND, NOT DELETED. The founder (3 Dec 2026): the host's
+ * own strip starts asking her "After she presses Send", for "existing events too". Once the event
+ * has a send time (R1) her rows are AMBER until she says yes on the board, and GREEN once she has:
+ * an older No or Maybe reads amber too (R4), and no red source reaches her rows (R5), so her strip
+ * is only ever amber or green. GTC-256 Rulings 4 and 5 as applied above hold BEFORE the send only;
+ * Ruling 5's "the host never receives her own ask" stands — this amber is answered on the board.
  */
+/**
+ * [[GTC-495]] R1 — DOES THE HOST ANSWER HER OWN ROWS ON THE BOARD YET? Only the host, and only once
+ * the event has a send time: the same test the board's `afterPress` reads (`event.sentAt !== null`).
+ * Events sent before this shipped answer yes at once, from what is already stored; nothing is
+ * backfilled. ⚠ A hand-built event that leaves `sentAt` out reads as not sent.
+ */
+export function hostAnswersHere(
+  context: Pick<GlancePersonContext, 'isHost'>,
+  event: Pick<GlanceEvent, 'sentAt'>
+): boolean {
+  return context.isHost && event.sentAt !== null && event.sentAt !== undefined;
+}
+
 export function deriveItemState(
   input: GlanceItemInput,
   event: GlanceEvent,
   context: GlancePersonContext,
   now: Date = new Date()
 ): { state: ItemState; reason: ItemReason } {
+  // [[GTC-495]] R1, R4 and R5 — after the send her own rows are amber or green, and nothing else.
+  if (hostAnswersHere(context, event)) {
+    return input.response === 'ACCEPTED'
+      ? { state: 'GREEN', reason: 'ACCEPTED' }
+      : { state: 'AMBER', reason: 'HOST_TO_ANSWER' };
+  }
+
   if (input.response === 'ACCEPTED') return { state: 'GREEN', reason: 'ACCEPTED' };
   if (input.response === 'DECLINED') return { state: 'RED', reason: 'REVERSAL' };
 
@@ -746,6 +781,12 @@ export function deriveItemState(
  * when the hands are empty... attendance-only is a state of the ask, not an absence from
  * the board." The host is the exception, by GTC-256 Ruling 5.
  *
+ * [[GTC-495]] — THE HOST AFTER THE SEND IS AMBER OR GREEN, AND NOTHING ELSE: amber while any row
+ * of hers waits for her yes, green once all have it (or she holds none). Above the mark and the
+ * greys, so neither can turn her waiting rows grey; below OUT, which is an answer. AND IT IS THE
+ * ONE EXCEPTION TO GTC-305's PRINCIPLE BELOW: her amber means "waiting for your yes", answered on
+ * the board, and Gather sends her nothing.
+ *
  * [[GTC-305]] — AMBER MEANS GATHER IS CHASING SOMEONE, AND NOBODY ELSE IS AMBER. The chase fact
  * greys the people Gather invites and never reminds, in AMBER's place only, and gives ruling 3's
  * "opted out" its producer. A carrier's don't-chase mark covers the child it carries, and the
@@ -765,6 +806,12 @@ export function derivePersonState(
 
   const derived = person.items.map((i) => deriveItemState(i, event, person, now));
   const worst = worstItemState(derived.map((d) => d.state));
+
+  if (hostAnswersHere(person, event)) {
+    return worst === 'AMBER'
+      ? { state: 'AMBER', reasons: ['HOST_TO_ANSWER'] }
+      : { state: 'GREEN', reasons: ['ACCEPTED'] };
+  }
 
   if (worst === null) {
     if (person.isHost) return { state: 'GREEN', reasons: ['ACCEPTED'] };
@@ -879,6 +926,20 @@ export function summarisePeople(states: readonly PersonState[]): GlanceSummary {
     else if (state === 'GREEN') settled++;
   }
   return { needYou, withGather, settled };
+}
+
+/**
+ * [[GTC-495]] R3 — WHO THE TOP LINE COUNTS. Everyone, except the host's own amber after the send:
+ * "I’m looking after N" is false of her (Gather sends her nothing) and "needs you" would grade her
+ * own unanswered rows as a problem. Counted in none of the three parts; her green counts as settled,
+ * as before. ⚠ A KNOWN GAP, ruled: the line can read "Nothing needs you." while her strip is amber.
+ */
+export function summaryStatesOf(
+  people: readonly Pick<GlancePerson, 'state' | 'reasons'>[]
+): PersonState[] {
+  return people
+    .filter((p) => !(p.state === 'AMBER' && p.reasons.includes('HOST_TO_ANSWER')))
+    .map((p) => p.state);
 }
 
 /**

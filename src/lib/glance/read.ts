@@ -41,6 +41,7 @@ import {
   memberRank,
   nextNudgeFor,
   summarisePeople,
+  summaryStatesOf,
   type EventGlance,
   type GlanceEvent,
   type GlanceHousehold,
@@ -605,7 +606,8 @@ export async function readEventGlance(
     // legacy event on which that scan comes back empty.
     hostPersonId: event.hostId,
     asOf: now.toISOString(),
-    summary: summarisePeople(people.map((p) => p.state)),
+    // [[GTC-495]] R3 — the host's own amber after the send is counted in none of its parts.
+    summary: summarisePeople(summaryStatesOf(people)),
     households: cards,
     unhoused,
     unassignedCritical: [

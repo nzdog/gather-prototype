@@ -45,6 +45,10 @@
  *   3. RULING 8's ALERT STRIP, at all. Ownerless criticals have no holder, so nothing on this
  *      surface can assign or unassign one — no action can move that strip, in either direction.
  *      Only a guest claiming a shared item moves it, and that waits for the next load.
+ *      ⚠ [[GTC-495]] — SUPERSEDED IN PART, NOT DELETED: the host's "Take me off it" on a critical
+ *      item of her own DOES leave it ownerless, so an action on this surface can now move that strip
+ *      (toward showing it). It still waits for the next load, as a guest's claim does: a ruled gap,
+ *      recorded in docs/tickets/GTC-495.md.
  *
  * All three fail toward a board that is quieter than the truth rather than louder than it, which
  * is the direction every ruling on this screen points.

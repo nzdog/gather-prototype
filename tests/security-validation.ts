@@ -5042,6 +5042,283 @@ async function testSuite23_GuestSessionsStayTheGuests(fixtures: Fixtures) {
   }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Test Suite 24: [[GTC-495]] — the host's yes to her own item: the assign route's new PATCH.
+//
+// The founder's word, 4 Dec 2026 (docs/tickets/GTC-495.md), Zone 6, for this ticket only: "the new
+// Suite 24 (about 12 checks, no existing check changed or weakened), the handler count 153 to 154
+// with a dated note, and tweaks-guard G19's two fingerprints. Nothing else in Zone 6." R8: "the
+// host only, her own item only, after Send only, a yes only; a repeat yes changes nothing."
+//
+// Over HTTP to the dev server, with real sessions: no session 401; a co-host and a coordinator 403;
+// a guest's item, an item nobody holds and another event's item refused; before the send refused;
+// anything but a yes refused; each refusal writes nothing. Her yes on her own item after the send
+// saves ACCEPTED through the one answer writer, with its one history line; a repeat writes nothing.
+// Nothing here sends, queues or mints: the OutboundMessage count and her links are asserted.
+//
+// Its own fixture: events A (sent) and B (sent) and D (not sent) of its own, each with a team; the
+// suite's host (fixtures.user, fixtures.host) as HOST of all three; a co-host and a coordinator of
+// A, signed in; a guest on A holding a dish; the host's dishes on A, B and D; one dish on A held by
+// nobody. All removed by name at the end, and at the start if a run was cut off.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const GTC495_TAG = 'gtc495-sec';
+const GTC495_COHOST_EMAIL = 'gtc495-sec-cohost@example.com';
+const GTC495_COORD_EMAIL = 'gtc495-sec-coord@example.com';
+
+async function gtc495RemoveOwnRows() {
+  await prisma.item.deleteMany({ where: { name: { startsWith: GTC495_TAG } } });
+  const events = await prisma.event.findMany({
+    where: { name: { startsWith: GTC495_TAG } },
+    select: { id: true },
+  });
+  if (events.length > 0) {
+    const ids = events.map((e) => e.id);
+    await prisma.auditEntry.deleteMany({ where: { eventId: { in: ids } } });
+    await prisma.event.deleteMany({ where: { id: { in: ids } } });
+  }
+  const people = await prisma.person.findMany({
+    where: { name: { startsWith: GTC495_TAG } },
+    select: { id: true },
+  });
+  if (people.length > 0) {
+    const ids = people.map((p) => p.id);
+    await prisma.auditEntry.deleteMany({ where: { actorId: { in: ids } } });
+    await prisma.person.deleteMany({ where: { id: { in: ids } } });
+  }
+  const users = await prisma.user.findMany({
+    where: { email: { in: [GTC495_COHOST_EMAIL, GTC495_COORD_EMAIL] } },
+    select: { id: true },
+  });
+  if (users.length > 0) {
+    const ids = users.map((u) => u.id);
+    await prisma.session.deleteMany({ where: { userId: { in: ids } } });
+    await prisma.eventRole.deleteMany({ where: { userId: { in: ids } } });
+    await prisma.user.deleteMany({ where: { id: { in: ids } } });
+  }
+}
+
+async function testSuite24_HostsOwnYes(fixtures: Fixtures) {
+  logSection(
+    "Test Suite 24: GTC-495 — the host's yes to her own item: host only, her own, after the send, a yes only"
+  );
+
+  const BASE = process.env.SECURITY_TEST_BASE_URL ?? 'http://localhost:3000';
+  const HOST_COOKIE = fixtures.user.sessionCookie;
+  const notYours = 'That item isn’t yours to answer.';
+  const notYet = 'You can answer your own items once the invitations have gone.';
+  const yesOnly = 'Only a yes can be saved here.';
+
+  await gtc495RemoveOwnRows();
+  try {
+    // ── The fixture ──────────────────────────────────────────────────────────
+    const ON = new Date('2026-12-25T00:00:00.000Z');
+    const SENT = new Date(Date.now() - 3 * 86_400_000);
+    const makeEvent = async (label: string, sentAt: Date | null) => {
+      const ev = await prisma.event.create({
+        data: {
+          name: `${GTC495_TAG} event ${label}`,
+          startDate: ON,
+          endDate: new Date('2026-12-26T00:00:00.000Z'),
+          status: sentAt ? 'CONFIRMING' : 'DRAFT',
+          sentAt,
+          hostId: fixtures.host.id,
+        },
+      });
+      await prisma.eventRole.create({
+        data: { userId: fixtures.user.id, eventId: ev.id, role: 'HOST' },
+      });
+      const team = await prisma.team.create({
+        data: { name: `${GTC495_TAG} ${label}`, eventId: ev.id },
+      });
+      await prisma.personEvent.create({
+        data: { personId: fixtures.host.id, eventId: ev.id, role: 'HOST' },
+      });
+      return { ev, team };
+    };
+    const { ev: evA, team: teamA } = await makeEvent('A', SENT);
+    const { ev: evB, team: teamB } = await makeEvent('B', SENT);
+    const { ev: evD, team: teamD } = await makeEvent('D', null);
+    const guest = await prisma.person.create({ data: { name: `${GTC495_TAG} Ana` } });
+    await prisma.personEvent.create({
+      data: { personId: guest.id, eventId: evA.id, teamId: teamA.id, role: 'PARTICIPANT' },
+    });
+    const dish = async (teamId: string, personId: string | null, label: string) => {
+      const item = await prisma.item.create({
+        data: {
+          name: `${GTC495_TAG} ${label}`,
+          teamId,
+          status: personId ? 'ASSIGNED' : 'UNASSIGNED',
+        },
+      });
+      const assignment = personId
+        ? await prisma.assignment.create({
+            data: { itemId: item.id, personId, response: 'PENDING' },
+          })
+        : null;
+      return { item, assignment };
+    };
+    const hersA = await dish(teamA.id, fixtures.host.id, 'ham');
+    const hersB = await dish(teamB.id, fixtures.host.id, 'pavlova');
+    const hersD = await dish(teamD.id, fixtures.host.id, 'cake');
+    const anasA = await dish(teamA.id, guest.id, 'bread');
+    const nobodysA = await dish(teamA.id, null, 'salad');
+
+    const signedIn = async (email: string, role: 'COHOST' | 'COORDINATOR') => {
+      const user = await prisma.user.create({ data: { email } });
+      const token = randomBytes(32).toString('hex');
+      await prisma.session.create({
+        data: { userId: user.id, token, expiresAt: new Date(Date.now() + 3_600_000) },
+      });
+      await prisma.eventRole.create({ data: { userId: user.id, eventId: evA.id, role } });
+      return `session=${token}`;
+    };
+    const COHOST_COOKIE = await signedIn(GTC495_COHOST_EMAIL, 'COHOST');
+    const COORD_COOKIE = await signedIn(GTC495_COORD_EMAIL, 'COORDINATOR');
+
+    const allDishes = [hersA, hersB, hersD, anasA].map((d) => d.assignment!.id);
+    /** What any of these calls could have written: answers, history, the log, a send, a link. */
+    const footprint = async () =>
+      JSON.stringify([
+        await prisma.assignment.findMany({
+          where: { id: { in: allDishes } },
+          orderBy: { id: 'asc' },
+          select: { id: true, response: true },
+        }),
+        await prisma.assignment.count({ where: { itemId: nobodysA.item.id } }),
+        await prisma.auditEntry.count({ where: { eventId: { in: [evA.id, evB.id, evD.id] } } }),
+        await prisma.outboundMessage.count(),
+        await prisma.accessToken.count({ where: { personId: fixtures.host.id } }),
+      ]);
+    const atStart = await footprint();
+
+    const http = async (url: string, cookie: string | null, body: unknown) => {
+      try {
+        const res = await fetch(`${BASE}${url}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
+          body: JSON.stringify(body),
+        });
+        let error: string | null = null;
+        try {
+          error = ((await res.json()) as { error?: string })?.error ?? null;
+        } catch {
+          error = null;
+        }
+        return { status: res.status, error };
+      } catch {
+        return { status: 0, error: null };
+      }
+    };
+    const url = (eventId: string, itemId: string) =>
+      `/api/events/${eventId}/items/${itemId}/assign`;
+    const YES = { response: 'ACCEPTED' };
+
+    let healthy = false;
+    try {
+      healthy = (await fetch(`${BASE}/api/events/${evA.id}/people`)).status === 401;
+    } catch {
+      healthy = false;
+    }
+    logTest(
+      `dev server healthy on ${BASE} — a guarded sibling answers 401, not 500 or ECONNREFUSED`,
+      healthy,
+      'start it with npm run dev'
+    );
+
+    const anon = await http(url(evA.id, hersA.item.id), null, YES);
+    logTest(
+      'PATCH /api/events/:id/items/:itemId/assign with no session answers 401 and writes nothing',
+      anon.status === 401 && (await footprint()) === atStart,
+      `status ${anon.status}`
+    );
+    const cohost = await http(url(evA.id, hersA.item.id), COHOST_COOKIE, YES);
+    logTest(
+      "a co-host of the event cannot press the host's yes: 403, nothing written (R2)",
+      cohost.status === 403 && (await footprint()) === atStart,
+      `status ${cohost.status}`
+    );
+    const coord = await http(url(evA.id, hersA.item.id), COORD_COOKIE, YES);
+    logTest(
+      "a coordinator of the event cannot press the host's yes: 403, nothing written",
+      coord.status === 403 && (await footprint()) === atStart,
+      `status ${coord.status}`
+    );
+    const guestsDish = await http(url(evA.id, anasA.item.id), HOST_COOKIE, YES);
+    logTest(
+      "the host cannot answer a guest's item: 403 with W10, the guest's answer unchanged",
+      guestsDish.status === 403 && guestsDish.error === notYours && (await footprint()) === atStart,
+      `status ${guestsDish.status}`
+    );
+    const nobodys = await http(url(evA.id, nobodysA.item.id), HOST_COOKIE, YES);
+    logTest(
+      'an item nobody holds cannot be answered: 403 with W10, and nobody is assigned to it',
+      nobodys.status === 403 && nobodys.error === notYours && (await footprint()) === atStart,
+      `status ${nobodys.status}`
+    );
+    const otherEvent = await http(url(evA.id, hersB.item.id), HOST_COOKIE, YES);
+    logTest(
+      "event A's address with event B's item (her own) is refused: 400, nothing written",
+      otherEvent.status === 400 && (await footprint()) === atStart,
+      `status ${otherEvent.status}`
+    );
+    const early = await http(url(evD.id, hersD.item.id), HOST_COOKIE, YES);
+    logTest(
+      'before the send her yes is refused: 409 with W11, nothing written (R1)',
+      early.status === 409 && early.error === notYet && (await footprint()) === atStart,
+      `status ${early.status}`
+    );
+    const answers = [
+      await http(url(evA.id, hersA.item.id), HOST_COOKIE, { response: 'DECLINED' }),
+      await http(url(evA.id, hersA.item.id), HOST_COOKIE, { response: 'MAYBE' }),
+      await http(url(evA.id, hersA.item.id), HOST_COOKIE, { response: 'PENDING' }),
+      await http(url(evA.id, hersA.item.id), HOST_COOKIE, {}),
+    ];
+    logTest(
+      'anything but a yes is refused: No, Maybe, Pending and no answer each 400 with W12, nothing written',
+      answers.every((a) => a.status === 400 && a.error === yesOnly) &&
+        (await footprint()) === atStart,
+      answers.map((a) => a.status).join(', ')
+    );
+    const yes = await http(url(evA.id, hersA.item.id), HOST_COOKIE, YES);
+    const saved = await prisma.assignment.findUnique({ where: { id: hersA.assignment!.id } });
+    const lines = await prisma.auditEntry.findMany({
+      where: { eventId: evA.id, actionType: 'ACCEPT_ASSIGNMENT', targetId: hersA.assignment!.id },
+    });
+    logTest(
+      'her yes on her own item after the send: 200, ACCEPTED, one history line by her, and nothing else changed',
+      yes.status === 200 &&
+        saved?.response === 'ACCEPTED' &&
+        lines.length === 1 &&
+        lines[0].actorId === fixtures.host.id &&
+        (await prisma.assignment.findUnique({ where: { id: anasA.assignment!.id } }))?.response ===
+          'PENDING',
+      `status ${yes.status}`
+    );
+    const afterYes = await footprint();
+    const again = await http(url(evA.id, hersA.item.id), HOST_COOKIE, YES);
+    logTest(
+      'a repeat yes changes nothing: 200, and no second history line',
+      again.status === 200 && (await footprint()) === afterYes,
+      `status ${again.status}`
+    );
+    logTest(
+      'nothing was sent, queued or minted: the OutboundMessage count and her links are as at the start',
+      JSON.parse(afterYes)[3] === JSON.parse(atStart)[3] &&
+        JSON.parse(afterYes)[4] === JSON.parse(atStart)[4]
+    );
+    const routeSrc = readRoute('src/app/api/events/[id]/items/[itemId]/assign/route.ts');
+    logTest(
+      "the PATCH is guarded by requireEventRole(eventId, ['HOST']) and writes through recordAssignmentAnswer",
+      /export async function PATCH[\s\S]*requireEventRole\(eventId, \['HOST'\]\)[\s\S]*recordAssignmentAnswer\(/.test(
+        routeSrc
+      )
+    );
+  } finally {
+    await gtc495RemoveOwnRows();
+  }
+}
+
 async function main() {
   console.log(`${BOLD}${YELLOW}=== Security Validation Test Suite ===${RESET}\n`);
   console.log('Contract under test:');
@@ -5077,6 +5354,7 @@ async function main() {
     await testSuite21_SessionRoutesStayInTheirEvent(fixtures);
     await testSuite22_WhoComesStaysInItsEvent(fixtures);
     await testSuite23_GuestSessionsStayTheGuests(fixtures);
+    await testSuite24_HostsOwnYes(fixtures);
 
     console.log(`\n${BOLD}${YELLOW}=== Test Summary ===${RESET}`);
     console.log(`Total tests: ${testsRun}`);

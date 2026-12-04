@@ -266,7 +266,7 @@
   {
     "filePath": "src/app/api/events/[id]/items/[itemId]/assign/route.ts",
     "apiPath": "/api/events/:id/items/:itemId/assign",
-    "methods": ["POST", "DELETE"],
+    "methods": ["POST", "DELETE", "PATCH"],
     "authType": "SESSION",
     "authEvidence": ["requireEventRole"],
     "securityIssues": []

@@ -308,18 +308,47 @@ async function main() {
         );
       })
     );
+    /*
+     * ⚠ [[GTC-495]] (4 Dec 2026, the founder's ruling: "The three host checks in glance-read-test
+     * may move as you describe: each kept for before Send, reworded for after"). Before the send her
+     * rows read as GTC-256 Ruling 5 had them, on an event not yet sent; after it her unanswered row
+     * is AMBER, waiting for her yes on the board, and no red source reaches it (R5).
+     */
+    const eventUnsent = { ...event, status: 'DRAFT' as const, sentAt: null };
     assert(
       'item state',
       "⚠ AND THE HOST'S OWN ROW STAYS GREEN even with a delivery failure on it — GTC-256 ruling 5 says " +
         "she never receives her own ask, and ruling S sends a carrier bounce to the CHILD's rows, not " +
-        'to hers',
+        'to hers (before the send, GTC-495)',
       ok(
         () =>
-          itemState('PENDING', liveItem, {
-            isHost: true,
-            delivery: { failure: 'NOT_DELIVERED' },
-          }).state === 'GREEN'
+          S.deriveItemState(
+            {
+              response: 'PENDING',
+              item: liveItem,
+              critical: false,
+              itemId: 'i',
+              assignmentId: 'a',
+              name: 'n',
+            },
+            eventUnsent,
+            { isHost: true, exhaustion: null, delivery: { failure: 'NOT_DELIVERED' } },
+            NOW
+          ).state === 'GREEN'
       )
+    );
+    assert(
+      'item state',
+      "⚠ AFTER THE SEND THE HOST'S OWN UNANSWERED ROW IS AMBER, waiting for her yes (GTC-495), and a " +
+        'delivery failure on it still never turns it red: ruling S sends a carrier bounce to the ' +
+        "CHILD's rows, not to hers",
+      ok(() => {
+        const r = itemState('PENDING', liveItem, {
+          isHost: true,
+          delivery: { failure: 'NOT_DELIVERED' },
+        });
+        return r.state === 'AMBER' && r.reason === 'HOST_TO_ANSWER';
+      })
     );
     assert(
       'item state',
@@ -507,19 +536,53 @@ async function main() {
       'the itemless undecided person is AMBER — the ask is real even when the hands are empty',
       ok(() => person({}).state === 'AMBER')
     );
+    // ⚠ [[GTC-495]]: the next two kept for before the send, each with its after-the-send twin.
+    const personUnsent = (o: any) =>
+      S.derivePersonState(
+        {
+          isHost: false,
+          exhaustion: null,
+          nudgeMark: null,
+          attendanceAnswer: null,
+          items: [],
+          ...o,
+        },
+        eventUnsent,
+        NOW
+      );
     assert(
       'person state',
-      'the HOST is never AMBER by absence of a reply — GTC-256 Ruling 5, no ask is ever made',
+      'the HOST is never AMBER by absence of a reply — GTC-256 Ruling 5, no ask is ever made (before the send, GTC-495)',
       ok(
         () =>
-          person({ isHost: true }).state === 'GREEN' &&
-          person({ isHost: true, items: [held('PENDING')] }).state === 'GREEN'
+          personUnsent({ isHost: true }).state === 'GREEN' &&
+          personUnsent({ isHost: true, items: [held('PENDING')] }).state === 'GREEN'
       )
     );
     assert(
       'person state',
-      'but the host is still RED when something is genuinely hers',
-      ok(() => person({ isHost: true, items: [held('DECLINED')] }).state === 'RED')
+      'after the send the HOST holding nothing is still GREEN, and holding an unanswered row is AMBER, waiting for her yes — GTC-495',
+      ok(() => {
+        const waiting = person({ isHost: true, items: [held('PENDING')] });
+        return (
+          person({ isHost: true }).state === 'GREEN' &&
+          waiting.state === 'AMBER' &&
+          JSON.stringify(waiting.reasons) === '["HOST_TO_ANSWER"]'
+        );
+      })
+    );
+    assert(
+      'person state',
+      'but the host is still RED when something is genuinely hers (before the send, GTC-495)',
+      ok(() => personUnsent({ isHost: true, items: [held('DECLINED')] }).state === 'RED')
+    );
+    assert(
+      'person state',
+      'after the send an older No on her row is AMBER, hers to answer again on the board, never RED — GTC-495 R4, R5',
+      ok(() => {
+        const p = person({ isHost: true, items: [held('DECLINED')] });
+        return p.state === 'AMBER' && JSON.stringify(p.reasons) === '["HOST_TO_ANSWER"]';
+      })
     );
 
     // ── The summary sentence (Ruling 2) ───────────────────────────────────
@@ -778,12 +841,37 @@ async function main() {
         return s.state === 'RED' && s.reasons.includes('REVERSAL');
       })
     );
+    /*
+     * ⚠ [[GTC-495]] — MOVED, NOT WEAKENED: this fixture is sent, so after GTC-495 Kate's PENDING ham
+     * reads AMBER, waiting for her yes. The check is kept for before the send by reading the same
+     * fixture with its send time cleared for that one read (her row only: decide-by is gated on the
+     * send, so her guests' rows are not asserted there), and its after-the-send twin follows.
+     */
+    await prisma.event.update({ where: { id: dbEvent.id }, data: { sentAt: null } });
+    const unsentPayload = R ? await R.readEventGlance(prisma, dbEvent.id, NOW) : null;
+    await prisma.event.update({ where: { id: dbEvent.id }, data: { sentAt } });
     assert(
       'states',
-      'Kate holds the critical ham on a PENDING row and is GREEN, not AMBER — Ruling 5',
+      'Kate holds the critical ham on a PENDING row and is GREEN, not AMBER — Ruling 5 (before the send, GTC-495)',
+      ok(() => {
+        const k = [
+          ...unsentPayload.households.flatMap((h: any) => h.members),
+          ...unsentPayload.unhoused,
+        ].find((p: any) => p.name === 'Kate Whittaker');
+        return k.isHost === true && k.state === 'GREEN' && k.items[0].critical === true;
+      })
+    );
+    assert(
+      'states',
+      'after the send Kate’s PENDING critical ham is hers to answer: AMBER, waiting for her yes — GTC-495',
       ok(() => {
         const k = byName('Kate Whittaker');
-        return k.isHost === true && k.state === 'GREEN' && k.items[0].critical === true;
+        return (
+          k.isHost === true &&
+          k.state === 'AMBER' &&
+          JSON.stringify(k.reasons) === '["HOST_TO_ANSWER"]' &&
+          k.items[0].critical === true
+        );
       })
     );
     assert(
@@ -792,22 +880,44 @@ async function main() {
       ok(() => payload.unhoused.length === 1 && payload.unhoused[0].state === 'GREEN')
     );
 
+    /*
+     * ⚠ [[GTC-495]] R3 — MOVED, NOT WEAKENED. The host's own amber after the send is counted in none
+     * of the three parts, so this sent fixture now reads 2 settled, not 3. The original counts are
+     * kept as the counts of the same people with Kate as she read before GTC-495 (green, settled),
+     * through the same `summarisePeople`; each after-the-send twin reads the payload itself.
+     */
+    const peopleNow = [...payload.households.flatMap((h: any) => h.members), ...payload.unhoused];
+    const asBefore = S.summarisePeople(peopleNow.map((p: any) => (p.isHost ? 'GREEN' : p.state)));
     assert(
       'Ruling 2',
-      'the summary is the three counts the sentence needs: 2 need you, 1 with Gather, 3 settled',
+      'the summary is the three counts the sentence needs: 2 need you, 1 with Gather, 3 settled (the host green, as before GTC-495)',
+      ok(() => asBefore.needYou === 2 && asBefore.withGather === 1 && asBefore.settled === 3)
+    );
+    assert(
+      'Ruling 2',
+      'after the send it is 2 need you, 1 with Gather, 2 settled: the host’s own amber is in none of the three — GTC-495 R3',
       ok(
         () =>
           payload.summary.needYou === 2 &&
           payload.summary.withGather === 1 &&
-          payload.summary.settled === 3
+          payload.summary.settled === 2
       )
     );
     assert(
       'Ruling 2',
-      'and it does not have to add up to the headcount — OUT and NOT_CHASED are in none of the three',
+      'and it does not have to add up to the headcount — OUT and NOT_CHASED are in none of the three (the host green, as before GTC-495)',
       ok(
         () =>
-          payload.summary.needYou + payload.summary.withGather + payload.summary.settled === 6 &&
+          asBefore.needYou + asBefore.withGather + asBefore.settled === 6 &&
+          payload.households.flatMap((h: any) => h.members).length + payload.unhoused.length === 8
+      )
+    );
+    assert(
+      'Ruling 2',
+      'after the send it adds to 5 of the 8: OUT, NOT_CHASED and the host’s own amber are in none of the three — GTC-495 R3',
+      ok(
+        () =>
+          payload.summary.needYou + payload.summary.withGather + payload.summary.settled === 5 &&
           payload.households.flatMap((h: any) => h.members).length + payload.unhoused.length === 8
       )
     );

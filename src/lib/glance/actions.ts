@@ -91,7 +91,8 @@ import type { GlanceItem, GlancePerson, PersonState } from './state';
 /** One request to one existing route. Built purely, so it can be asserted without a network. */
 export interface GlanceActionRequest {
   url: string;
-  method: 'POST';
+  /** [[GTC-495]] adds PATCH (her yes) and DELETE (Take me off it), both on the assign address. */
+  method: 'POST' | 'PATCH' | 'DELETE';
   body: Record<string, unknown>;
 }
 
@@ -360,11 +361,38 @@ export function reassignRequest(
   item: Pick<GlanceItem, 'itemId'>,
   toPersonId: string
 ): GlanceActionRequest {
-  return {
-    url: `/api/events/${eventId}/items/${item.itemId}/assign`,
-    method: 'POST',
-    body: { personId: toPersonId },
-  };
+  return { url: assignPath(eventId, item.itemId), method: 'POST', body: { personId: toPersonId } };
+}
+
+/**
+ * [[GTC-495]] — THE ONE ASSIGN ADDRESS, written once. A reassign, a take-over, her yes and "Take me
+ * off it" all reach this one route, so `tests/glance-actions-test.ts` still counts four `/api/`
+ * addresses on this surface: the count is the invariant, and these are not new endpoints.
+ */
+function assignPath(eventId: string, itemId: string): string {
+  return `/api/events/${eventId}/items/${itemId}/assign`;
+}
+
+/**
+ * [[GTC-495]] — HER YES TO HER OWN ITEM: the assign route's PATCH (R8). The route decides: the host
+ * only, her own item only, after the send only, a yes only.
+ */
+export function ownYesRequest(
+  eventId: string,
+  item: Pick<GlanceItem, 'itemId'>
+): GlanceActionRequest {
+  return { url: assignPath(eventId, item.itemId), method: 'PATCH', body: { response: 'ACCEPTED' } };
+}
+
+/**
+ * [[GTC-495]] — "TAKE ME OFF IT": the assign route's existing DELETE, with no reason (R7: no "why"
+ * box and no "are you sure"; she is the person being taken off). The item goes back unassigned.
+ */
+export function takeMeOffRequest(
+  eventId: string,
+  item: Pick<GlanceItem, 'itemId'>
+): GlanceActionRequest {
+  return { url: assignPath(eventId, item.itemId), method: 'DELETE', body: {} };
 }
 
 /**
@@ -742,6 +770,24 @@ export async function saveContact(
     note: queued ? `${SAVED_AND_SENDING} ${CATCH_UP_NOTE}` : CONTACT_BOX_WORDS.savedNoText,
     movedBoard: queued,
   };
+}
+
+/** [[GTC-495]] W6 — her yes, saved. The board catches up (R9). */
+export async function answerOwnItem(
+  eventId: string,
+  item: Pick<GlanceItem, 'itemId' | 'name'>,
+  deps: GlanceActionDeps = {}
+): Promise<GlanceActionOutcome> {
+  return ask(ownYesRequest(eventId, item), `Saved. ${CATCH_UP_NOTE}`, true, deps);
+}
+
+/** [[GTC-495]] W7 — taken off her item, which is unassigned now. The board catches up (R9). */
+export async function takeMeOff(
+  eventId: string,
+  item: Pick<GlanceItem, 'itemId' | 'name'>,
+  deps: GlanceActionDeps = {}
+): Promise<GlanceActionOutcome> {
+  return ask(takeMeOffRequest(eventId, item), `It’s unassigned now. ${CATCH_UP_NOTE}`, true, deps);
 }
 
 /** TAKE OVER — the same route, the host as the assignee. */
