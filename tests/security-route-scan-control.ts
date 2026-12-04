@@ -461,9 +461,11 @@ function suite1_HeadShape(head: ScanResult) {
     `found ${head.files.length}`
   );
 
+  // ⚠ 153 → 154 at [[GTC-495]] (4 Dec 2026, the founder's word: "the handler count 153 to 154 with
+  // a dated note"): the assign route's PATCH, the host's yes to her own item. No new route file.
   logTest(
-    'the scanner enumerates exactly 153 exported HTTP handlers',
-    head.handlers.length === 153,
+    'the scanner enumerates exactly 154 exported HTTP handlers',
+    head.handlers.length === 154,
     `found ${head.handlers.length}`
   );
 
@@ -502,9 +504,11 @@ function suite1_HeadShape(head: ScanResult) {
   // the `days` entry corrected from NONE to SESSION, which it has been since GTC-267).
   // ⚠ 114/149 → 115/151 and 88 → 89 at [[GTC-479]] (24 Nov 2026): the sessions route, SESSION.
   // ⚠ 115/151 → 116/153 and 89 → 90 at [[GTC-481]] (25 Nov 2026): the guest's sessions route, TOKEN.
+  // ⚠ 116/153 → 116/154 at [[GTC-495]] (4 Dec 2026): the assign route's PATCH; 90 entries unchanged
+  // (the assign route's entry gains PATCH).
   logTest(
     'the surface is larger than the retired inventory could express (90 entries)',
-    head.files.length === 116 && head.handlers.length === 153,
+    head.files.length === 116 && head.handlers.length === 154,
     `files ${head.files.length}, handlers ${head.handlers.length}`
   );
 }

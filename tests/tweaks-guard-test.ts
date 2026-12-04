@@ -241,7 +241,7 @@ const PROTECTED: Entry[] = [
     path: 'tests/security-*',
     why: 'the security suite, its fixtures, its inventory gate and its route scan',
     ruled:
-      "GTC-442: suite 11 on the copy shape; the scan pins for the sixth cron route; GTC-472: the scan's counts for the share route; GTC-481: Suite 23 and the scan's counts for the guest's sessions route",
+      "GTC-442: suite 11 on the copy shape; the scan pins for the sixth cron route; GTC-472: the scan's counts for the share route; GTC-481: Suite 23 and the scan's counts for the guest's sessions route; GTC-495: Suite 24 and the scan's handler count for the assign route's PATCH",
     plus: [
       {
         // ⚠ HASH MOVED AT [[GTC-477]] (23 Nov 2026, the founder's ruling 2 on its plan: "The security suite
@@ -260,8 +260,12 @@ const PROTECTED: Entry[] = [
         // (security 294 to 309, none weakened) ... and every pin move listed, each the narrowest way
         // with a dated note"): Suite 23, the guest's own sessions, 15 checks, and its one call in
         // main(); no existing line changed. The bcb8299c... it replaced was the text at 6e84218.
+        // ⚠ HASH MOVED AGAIN AT [[GTC-495]] (4 Dec 2026, the founder's word, for that ticket only: "the
+        // new Suite 24 (about 12 checks, no existing check changed or weakened) ... and tweaks-guard
+        // G19's two fingerprints"): Suite 24, the host's yes to her own item, 13 checks, and its one
+        // call in main(); no existing line changed. The 728d0dd1... it replaced was the text at 38fabf3.
         file: 'tests/security-validation.ts',
-        sha256: '728d0dd1a389a79168211560dd9dc01211f50049e2315977dad288e93a77123c',
+        sha256: '66363a87adfda3ea101b9d30a64d0070d75f7338096b807d2a3531d9e3bc961f',
         edited: true,
       },
       {
@@ -280,8 +284,12 @@ const PROTECTED: Entry[] = [
         // ⚠ HASH MOVED AGAIN AT [[GTC-481]] (25 Nov 2026, the founder's ruling 6 on its plan): the counts
         // 116 files, 153 handlers and 90 entries, their dated notes, and nothing else. The 964b84f2...
         // it replaced was the text at 6e84218.
+        // ⚠ HASH MOVED AGAIN AT [[GTC-495]] (4 Dec 2026, the founder's word: "the handler count 153 to
+        // 154 with a dated note"): the handler count 154 in its two places, their dated notes, and
+        // nothing else; 116 files and 90 entries unchanged. The b9e97dff... it replaced was the text
+        // at 38fabf3.
         file: 'tests/security-route-scan-control.ts',
-        sha256: 'b9e97dffec589a4f8f768f1a3fd81fed57296b08de7a5797d8f59d44e22db7c3',
+        sha256: '44132657e657e15db95f854ee33c5cbfa3530f424d3286708121e723d4eeec67',
         edited: true,
       },
     ],
@@ -418,7 +426,7 @@ const PROTECTED: Entry[] = [
     path: 'route-classifications.json',
     why: 'every route and how it is guarded, as the security suite reads it',
     ruled:
-      'GTC-442: the tokens route out, the demo clean-up in; GTC-472: the share route in; GTC-478: the days entry corrected, the session route in; GTC-479: the sessions route in; GTC-481: the guest sessions route in',
+      'GTC-442: the tokens route out, the demo clean-up in; GTC-472: the share route in; GTC-478: the days entry corrected, the session route in; GTC-479: the sessions route in; GTC-481: the guest sessions route in; GTC-495: the assign entry gains PATCH',
     plus: [
       {
         // ⚠ HASH MOVED AT [[GTC-472]] (22 Nov 2026, founder ruling D2 A: "one new entry in
@@ -436,8 +444,14 @@ const PROTECTED: Entry[] = [
         // /api/p/:token/sessions and its route-classifications entry (TOKEN)"): one new entry for
         // /api/p/:token/sessions (GET, PUT, TOKEN, resolveToken), and nothing else. The 0f592515... it
         // replaced was the text at 6e84218.
+        // ⚠ HASH MOVED AT [[GTC-495]] (4 Dec 2026, the founder's word before its build commit: "Keep
+        // PATCH listed in route-classifications.json, and move tweaks-guard G39's fingerprint and
+        // sessions-guest-answers K12, each with a dated note. This is my word for that Zone 6 file,
+        // for this ticket only, and for nothing else in it."): the assign route's entry gains PATCH
+        // (POST, DELETE and PATCH; SESSION; requireEventRole), the host's yes to her own item, and
+        // nothing else. The bf5d39ab... it replaced was the text at 38fabf3.
         file: 'route-classifications.json',
-        sha256: 'bf5d39ab2f08ee8f0a4943f8e5e0f731a0394efeb2acc8c0a837174c7137f773',
+        sha256: 'ab8cb7c8f97c7a44d7eaea057586d6ea3040a52967b3beb3dc392bff60bae9ba',
         edited: true,
       },
     ],

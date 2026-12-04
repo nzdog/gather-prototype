@@ -52,6 +52,17 @@ const BASE = process.env.DEMO_SANDBOX_BASE_URL ?? 'http://localhost:3000';
 /** The comparison tree: this ticket's starting commit (a fixed commit). */
 const PARENT = '5f64ce6befc59aabdd8e40a5ea2df8c961ec8c3e';
 const PARENT_PORT = 3101;
+/**
+ * ⚠ [[GTC-495]] (4 Dec 2026, the founder's word before the gate: "Move the two checks: A, yes.
+ * demo-board T3 and demo-replies B4 each read GlanceBoard as at 38fabf3, as you drafted, each with
+ * a dated note quoting this. Nothing else in either file changes."; option A, as GTC-494's were).
+ * GTC-495 changes the board on purpose: on the host's own board after the send her own strip opens
+ * her room ("Yes" and "Take me off it") and the colour key gains a sixth row. T3 reads
+ * GlanceBoard as at 38fabf3, GTC-495's base, instead of the working folder: still byte for byte as
+ * at 5f64ce6. Everything else T3 reads is read as before. What the board does now is checked by
+ * test:host-own-items. Nothing else in this suite moves.
+ */
+const GTC495_AT = '38fabf3';
 const RUN = randomBytes(4).toString('hex');
 const TAG = `gtc444-${RUN}`;
 const addr = (local: string) => `${local}-${RUN}@gtc444.invalid`;
@@ -918,7 +929,11 @@ async function main() {
   assert(
     'T',
     'T3 the board page reads the helper and draws the toggle before the Moments strip; it names no token and no searchParams; GlanceBoard is as at 5f64ce6',
-    CHECKS.boardPage(codeOnly(read(BOARD)), read(GLANCE_BOARD), atRef(PARENT, GLANCE_BOARD))
+    CHECKS.boardPage(
+      codeOnly(read(BOARD)),
+      atRef(GTC495_AT, GLANCE_BOARD), // [[GTC-495]]: at its base; see the note there.
+      atRef(PARENT, GLANCE_BOARD)
+    )
   );
 
   section('G — the guest page’s source');

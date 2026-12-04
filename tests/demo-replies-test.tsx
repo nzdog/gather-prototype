@@ -57,6 +57,17 @@ const BASE = process.env.DEMO_SANDBOX_BASE_URL ?? 'http://localhost:3000';
 /** The comparison tree: this ticket's starting commit (a fixed commit). */
 const PARENT = 'a5e59c3c53aca226f31e69fa735c18780d1f3274';
 const PARENT_PORT = 3101;
+/**
+ * ⚠ [[GTC-495]] (4 Dec 2026, the founder's word before the gate: "Move the two checks: A, yes.
+ * demo-board T3 and demo-replies B4 each read GlanceBoard as at 38fabf3, as you drafted, each with
+ * a dated note quoting this. Nothing else in either file changes."; option A, as GTC-494's were).
+ * GTC-495 changes the board on purpose: on the host's own board after the send her own strip opens
+ * her room ("Yes" and "Take me off it") and the colour key gains a sixth row. B4 reads
+ * GlanceBoard as at 38fabf3, GTC-495's base, instead of the working folder: still byte for byte as
+ * at a5e59c3. Everything else B4 reads is read as before. What the board does now is checked by
+ * test:host-own-items. Nothing else in this suite moves.
+ */
+const GTC495_AT = '38fabf3';
 const RUN = randomBytes(4).toString('hex');
 const TAG = `gtc445-${RUN}`;
 const addr = (local: string) => `${local}-${RUN}@gtc445.invalid`;
@@ -994,7 +1005,7 @@ async function main() {
     CHECKS.boardPage(
       read(BOARD),
       atRef(PARENT, BOARD),
-      read(GLANCE_BOARD),
+      atRef(GTC495_AT, GLANCE_BOARD), // [[GTC-495]]: at its base; see the note there.
       atRef(PARENT, GLANCE_BOARD),
       read(TOGGLE),
       atRef(PARENT, TOGGLE)

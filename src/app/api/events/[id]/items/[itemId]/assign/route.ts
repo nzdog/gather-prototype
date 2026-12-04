@@ -5,6 +5,8 @@ import { ledgerActorForUser } from '@/lib/auth/actor';
 import { recordChange, onAssignmentReleased, type PendingChange } from '@/lib/ledger';
 import { repairItemStatusAfterMutation } from '@/lib/workflow';
 import { mayHoldRow, SAME_TEAM_ERROR } from '@/lib/assignment/same-team';
+import { recordAssignmentAnswer } from '@/lib/assignment/answer';
+import { OWN_NOT_YET, OWN_NOT_YOURS, OWN_YES_ONLY } from '@/components/glance/own-items';
 
 // POST /api/events/[id]/items/[itemId]/assign - Assign item to person
 //
@@ -225,6 +227,95 @@ export async function DELETE(
     return NextResponse.json({ success: true });
   } catch (error: any) {
     console.error('Error unassigning item:', error);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
+
+/**
+ * PATCH /api/events/[id]/items/[itemId]/assign — [[GTC-495]]: THE HOST'S YES TO HER OWN ITEM.
+ *
+ * The founder (3 Dec 2026): her own strip asks her "After she presses Send", on "existing events
+ * too"; R8 (4 Dec): a yes on this existing route rather than a new one — "the host only, her own
+ * item only, after Send only, a yes only; a repeat yes changes nothing." Her "Take me off it" is
+ * this route's existing DELETE, unchanged.
+ *
+ * ⚠ THE ONE ANSWER WRITER. The yes is written by `recordAssignmentAnswer`, the same code the guest's
+ * and the coordinator's answers use, with its one history line ("ACCEPT ASSIGNMENT", "Accepted
+ * <item>") under her name. Nothing is sent, queued or minted: GTC-256 Ruling 5's "the host never
+ * receives her own ask" stands.
+ *
+ * ⚠ HER OWN means the event's host holds it: the person `Event.hostId` names, or the person whose
+ * place on this event is the HOST's — the same test the board reads (`read.ts`). The signed-in
+ * user is the event's HOST by `requireEventRole`; a co-host and a coordinator are refused there.
+ */
+export async function PATCH(
+  request: NextRequest,
+  context: { params: Promise<{ id: string; itemId: string }> }
+) {
+  try {
+    const { id: eventId, itemId } = await context.params;
+
+    const auth = await requireEventRole(eventId, ['HOST']);
+    if (auth instanceof NextResponse) return auth;
+
+    const event = await prisma.event.findUnique({
+      where: { id: eventId },
+      select: { id: true, hostId: true, sentAt: true },
+    });
+    if (!event) {
+      return NextResponse.json({ error: 'Event not found' }, { status: 404 });
+    }
+
+    const body = await request.json().catch(() => ({}) as { response?: unknown });
+    if (body?.response !== 'ACCEPTED') {
+      return NextResponse.json({ error: OWN_YES_ONLY }, { status: 400 });
+    }
+
+    // R1 — after the send only: the same fact the board reads (`event.sentAt !== null`).
+    if (event.sentAt === null) {
+      return NextResponse.json({ error: OWN_NOT_YET }, { status: 409 });
+    }
+
+    const item = await prisma.item.findUnique({
+      where: { id: itemId },
+      include: { team: { select: { eventId: true } }, assignment: true },
+    });
+    if (!item) {
+      return NextResponse.json({ error: 'Item not found' }, { status: 404 });
+    }
+    if (item.team.eventId !== eventId) {
+      return NextResponse.json({ error: 'Item does not belong to this event' }, { status: 400 });
+    }
+
+    const holder = item.assignment;
+    const hostHolds =
+      holder !== null &&
+      (holder.personId === event.hostId ||
+        (await prisma.personEvent.count({
+          where: { eventId, personId: holder.personId, role: 'HOST' },
+        })) > 0);
+    if (!holder || !hostHolds) {
+      return NextResponse.json({ error: OWN_NOT_YOURS }, { status: 403 });
+    }
+
+    // A repeat yes changes nothing, as the guest's own door already does.
+    if (holder.response === 'ACCEPTED') {
+      return NextResponse.json({ success: true });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await recordAssignmentAnswer(tx, {
+        eventId,
+        assignmentId: holder.id,
+        itemName: item.name,
+        response: 'ACCEPTED',
+        actorId: holder.personId,
+      });
+    });
+
+    return NextResponse.json({ success: true });
+  } catch (error: any) {
+    console.error('Error saving the host’s own answer:', error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }

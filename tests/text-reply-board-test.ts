@@ -369,10 +369,21 @@ async function main() {
       'B11 CONTROL: a reply no longer in force leaves AMBER',
       is(P({ items: [row('PENDING')], reply: { ended: false } }), 'AMBER', ['AWAITING_REPLY'])
     );
+    // ⚠ [[GTC-495]] (4 Dec 2026) — MOVED, NOT WEAKENED: kept for before the send; after it the host's
+    // own unanswered row is AMBER, waiting for her yes, and a reply in force still never turns it red.
     assert(
       'B',
-      'B12 CONTROL: the host stays GREEN',
-      is(P({ items: [row('PENDING')], isHost: true }), 'GREEN', ['ACCEPTED'])
+      'B12 CONTROL: the host stays GREEN (before the send, GTC-495)',
+      is(P({ items: [row('PENDING')], isHost: true }), 'GREEN', ['ACCEPTED'], {
+        ...ev,
+        status: 'DRAFT',
+        sentAt: null,
+      })
+    );
+    assert(
+      'B',
+      'B12a CONTROL: after the send the host is AMBER, waiting for her yes, and a reply in force never turns her red (GTC-495)',
+      is(P({ items: [row('PENDING')], isHost: true }), 'AMBER', ['HOST_TO_ANSWER'])
     );
 
     // ══ LAYER C — the words ════════════════════════════════════════════════════════════════

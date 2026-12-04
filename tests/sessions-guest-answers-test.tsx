@@ -1237,7 +1237,12 @@ async function main() {
       git(['diff', '--quiet', BASE, GTC494_AT, '--', ...GTC494_PRISMA]) !== null &&
       (git(['ls-files', '--others', '--exclude-standard', 'prisma']) ?? 'x').trim() === ''
   );
-  const listNow = JSON.parse(read('route-classifications.json') || '[]');
+  // ⚠ [[GTC-495]] (4 Dec 2026, the founder's word before its build commit: "Keep PATCH listed in
+  // route-classifications.json, and move tweaks-guard G39's fingerprint and sessions-guest-answers
+  // K12, each with a dated note."): GTC-495's assign route gains PATCH, and its entry in the list
+  // says so. K12 reads the list as at 38fabf3, GTC-495's base, instead of the working folder: still
+  // 6e84218's with exactly GTC-481's one new entry. The list's bytes now are held by tweaks-guard G39.
+  const listNow = JSON.parse(git(['show', '38fabf3:route-classifications.json']) || '[]');
   const listBase = JSON.parse(atBase('route-classifications.json') || '[]');
   check(
     `K${++k}`,

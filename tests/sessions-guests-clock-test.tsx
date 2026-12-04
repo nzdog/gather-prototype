@@ -87,6 +87,21 @@ const atBase = (rel: string) => git(['show', `${BASE}:${rel}`]) ?? '';
 const MERGED = '6e84218';
 const atMerged = (rel: string) => git(['show', `${MERGED}:${rel}`]) ?? '';
 const READ_AT_MERGE = ['src/app/p/[token]/page.tsx'];
+/**
+ * ⚠ [[GTC-495]] (4 Dec 2026, the founder's word before its build commit: "The commit's files:
+ * accepted as you list them. List f less strip.ts, plus the eight older test files holding the
+ * moved checks, and those moves"; option A, as GTC-494's were).
+ * GTC-495 edits two files this suite holds, on purpose: state.ts (after the send the host's own
+ * unanswered row is amber, hers to answer on the board) and read.ts (her own amber is counted in
+ * none of the top line's parts). Their K checks read them as at 38fabf3, GTC-495's base, instead of
+ * the working folder: still 8454fed plus exactly GTC-485's named hunks, byte for byte. F7 reads
+ * GlanceBoard.tsx the same way (GTC-495 adds her own room and the key's sixth row to the board's
+ * frame): unchanged from 8454fed to 38fabf3. What the three do now is checked by
+ * test:host-own-items. Every other file here still reads the working folder.
+ */
+const GTC495_AT = '38fabf3';
+const READ_AT_GTC495 = ['src/lib/glance/read.ts', 'src/lib/glance/state.ts'];
+const atGtc495 = (rel: string) => git(['show', `${GTC495_AT}:${rel}`]) ?? '';
 /** git with pathspec patterns read as patterns (for `tests/security-*`). */
 const gitGlob = (args: string[]) => {
   try {
@@ -863,7 +878,10 @@ async function main() {
     'the tapped surface and the board’s frame are not changed (the reading list only)',
     // [[GTC-488]]: PersonSurface.tsx from 8454fed to GTC-488's base; see the note there.
     git(['diff', '--quiet', BASE, GTC488_BASE, '--', 'src/components/glance/PersonSurface.tsx']) !==
-      null && git(['diff', '--quiet', BASE, '--', 'src/components/glance/GlanceBoard.tsx']) !== null
+      null &&
+      // [[GTC-495]]: GlanceBoard.tsx from 8454fed to GTC-495's base; see the note at GTC495_AT.
+      git(['diff', '--quiet', BASE, GTC495_AT, '--', 'src/components/glance/GlanceBoard.tsx']) !==
+        null
   );
 
   // ══ E — the guest page ════════════════════════════════════════════════════════════════════
@@ -998,7 +1016,12 @@ async function main() {
     check(
       `K${k}`,
       `${file}: 8454fed plus exactly its ${hunks.length} named hunk(s)${later.length > 0 ? ` and GTC-488's ${later.length}` : ''}`,
-      want !== null && (READ_AT_MERGE.includes(file) ? atMerged(file) : read(file)) === want
+      want !== null &&
+        (READ_AT_MERGE.includes(file)
+          ? atMerged(file)
+          : READ_AT_GTC495.includes(file) // [[GTC-495]]: at its base; see the note there.
+            ? atGtc495(file)
+            : read(file)) === want
     );
   }
   // [[GTC-481]]: the source files as GTC-485 merged them; nothing untracked, read live.
