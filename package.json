@@ -230,7 +230,8 @@
     "test:small-fixes-batch": "tsx --tsconfig tests/tsconfig.json tests/small-fixes-batch-test.tsx",
     "test:team-fence": "tsx tests/team-fence-test.ts",
     "test:delivery-check-alert": "tsx tests/delivery-check-alert-test.ts",
-    "test:host-own-items": "tsx --tsconfig tests/tsconfig.json tests/host-own-items-test.tsx"
+    "test:host-own-items": "tsx --tsconfig tests/tsconfig.json tests/host-own-items-test.tsx",
+    "test:queue-kind-guard": "tsx --tsconfig tests/tsconfig.json tests/queue-kind-guard-test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

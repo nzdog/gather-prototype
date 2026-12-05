@@ -110,6 +110,17 @@ const GTC494_PRISMA = [
   'prisma/schema.prisma',
   'prisma/migrations/20261203010034_gtc494_delivery_check_alert/migration.sql',
 ];
+/**
+ * ⚠ TWO FILES ASKED AT A FIXED COMMIT SINCE [[GTC-496]] (5 Dec 2026, the founder's word: the older
+ * checks moved "as at GTC-494: dated notes, nothing weakened", and later "the four checks I already
+ * allowed may name this file as well"). GTC-496 changes the send queue (it loads only the kinds it
+ * sends) and the delivery check (its five writes read back only the id), both on purpose. The two
+ * files are named out of K10's live list (UNTOUCHED) by exact path; both must be unchanged from
+ * c8b9b42 to da20193 (GTC-496's base, main at the merge of pull request #138). Everything else on
+ * UNTOUCHED still reads the working folder.
+ */
+const GTC496_AT = 'da20193';
+const GTC496_SRC = ['src/lib/press/dispatch.ts', 'src/lib/email-delivery/delivery-poll.ts'];
 const VAR = 'GATHER_SESSIONS';
 const FIXTURE_FILE =
   process.env.GTC482_FIXTURE_FILE ?? path.join(os.tmpdir(), `gtc482-drafting-${TAG}.json`);
@@ -1706,6 +1717,10 @@ async function main() {
       // UNTOUCHED folder, unchanged c8b9b42 to 623119f; see the note at GTC494_AT.
       GTC494_SRC.every((f) => UNTOUCHED.some((u) => f.startsWith(`${u}/`))) &&
       gitOk(['diff', '--quiet', MAIN, GTC494_AT, '--', ...GTC494_SRC]) &&
+      // [[GTC-496]]: its two source files out of the live list by exact path, each under an
+      // UNTOUCHED folder, unchanged c8b9b42 to da20193; see the note at GTC496_AT.
+      GTC496_SRC.every((f) => UNTOUCHED.some((u) => f.startsWith(`${u}/`))) &&
+      gitOk(['diff', '--quiet', MAIN, GTC496_AT, '--', ...GTC496_SRC]) &&
       (() => {
         const live = git([
           'diff',
@@ -1715,7 +1730,9 @@ async function main() {
           ...UNTOUCHED.filter((f) => !GTC488_OUT_OF_UNTOUCHED.includes(f)),
         ]);
         return (
-          live !== null && live.split('\n').filter((f) => f && !GTC494_SRC.includes(f)).length === 0
+          live !== null &&
+          live.split('\n').filter((f) => f && !GTC494_SRC.includes(f) && !GTC496_SRC.includes(f))
+            .length === 0
         );
       })()
   );

@@ -1,4 +1,5 @@
 import type { OutboundChannel, OutboundKind, PrismaClient } from '@prisma/client';
+import { $Enums } from '@prisma/client';
 import { isPaceOff } from '@/lib/eligibility/nudge-pace';
 import { sendAskEmail } from '@/lib/email';
 import { sendSms, type SmsBlockReason } from '@/lib/sms/send-sms';
@@ -112,6 +113,36 @@ const CANDIDATE_SELECT = {
 } as const;
 
 /**
+ * [[GTC-496]] — THE QUEUE LOADS ONLY THE KINDS IT HAS A BRANCH TO SEND.
+ *
+ * Two branches in `drainOnce` send: the invitation's (`ASK`) and the one above it, for the three
+ * follow-on kinds. Every other kind is HELD BACK: never loaded, never claimed, never changed, and
+ * left waiting for code that knows how to send it.
+ *
+ * ⚠ THE LIST IS EVERY KIND THIS CODE KNOWS, MINUS THE ONES IT NEVER SENDS, and both finders below
+ * ask the database for those kinds only. A kind added by later code is not in this code's enum, so
+ * it is not on the list: its rows are never returned, and this code never has to read a kind it
+ * cannot decode. Proved at GTC-496 on a throwaway copy: main's code, meeting a waiting row of a
+ * made-up kind, either failed or sent it as the invitation (the ticket says which).
+ *
+ * The kinds held back, and why the queue never sends them:
+ */
+export const HELD_BACK_KINDS: Partial<Record<OutboundKind, string>> = {
+  // Records, born already attempted or withheld by their own senders (text-send-record.ts).
+  DECIDE_BY_FOLLOWUP: 'the decide-by follow-up: sent by its own cron, recorded on this table',
+  THANK_YOU: 'the thank-you: sent by the wrap-up, recorded on this table',
+  HOST_NUDGE: "the host's own nudge: sent by its route, recorded on this table",
+  // Ruling W's third kind.
+  COORDINATOR_BRIEF: 'the coordinator brief: nothing writes or sends it yet',
+};
+
+/** [[GTC-496]] — the kinds `findNeverAttempted` and `findDueForRetry` may return. */
+export const DRAINED_KINDS: OutboundKind[] = Object.values($Enums.OutboundKind).filter(
+  (kind) => !(kind in HELD_BACK_KINDS)
+);
+const DRAINED_KIND = { in: DRAINED_KINDS };
+
+/**
  * Pass one: rows nobody has attempted, oldest first.
  *
  * FIFO by `createdAt`, which is the order `@@index([attemptedAt, createdAt])` exists for — the
@@ -136,7 +167,8 @@ export async function findNeverAttempted(
      * every tick for the rest of time. Found by building the half that writes withholdings.
      */
     // [[GTC-392]] — a sample event's row, should one ever exist, is skipped, never sent.
-    where: { attemptedAt: null, withheldAt: null, event: { isDemo: false } },
+    // [[GTC-496]] — and only the kinds this queue sends; any other row is left where it is.
+    where: { attemptedAt: null, withheldAt: null, event: { isDemo: false }, kind: DRAINED_KIND },
     // [[GTC-392]] — the id breaks ties: a press writes its rows in one transaction, so they share
     // one `createdAt`, and without it their order was whatever plan Postgres chose.
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -157,7 +189,8 @@ export async function findDueForRetry(
   now: Date = new Date()
 ): Promise<DrainCandidate[]> {
   return db.outboundMessage.findMany({
-    where: { nextAttemptAt: { not: null, lte: now }, event: { isDemo: false } },
+    // [[GTC-496]] — only the kinds this queue sends; any other row is left where it is.
+    where: { nextAttemptAt: { not: null, lte: now }, event: { isDemo: false }, kind: DRAINED_KIND },
     orderBy: [{ nextAttemptAt: 'asc' }, { id: 'asc' }],
     take,
     select: CANDIDATE_SELECT,
@@ -1041,6 +1074,14 @@ export async function drainOnce(
         await drainChaseRow({ db, now, quiet, result, preview, byPe, blocked }, row, stored);
         continue;
       }
+
+      /*
+       * ⚠ [[GTC-496]] — ONLY AN ASK REACHES THE INVITATION'S PATH BELOW. The finders load only the
+       * kinds this queue sends, so nothing else should arrive here; a row that does is held back,
+       * untouched and unclaimed, and is never sent as the invitation. A fence for the row that
+       * should not be here, like the NULL channel's below.
+       */
+      if (row.kind !== 'ASK') continue;
 
       /*
        * ── GATES. The chooser's answer NOW, not at the press.

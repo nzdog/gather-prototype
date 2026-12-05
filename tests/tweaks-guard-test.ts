@@ -574,6 +574,63 @@ const PROTECTED: Entry[] = [
     kind: 'path',
     path: 'src/lib/email-delivery/delivery-poll.ts',
     why: 'records an email block when the provider reports a bounce or a spam report',
+    // ⚠ [[GTC-496]] (5 Dec 2026, the founder's word: "Zone 9: you may edit
+    // src/lib/email-delivery/delivery-poll.ts, only so that each of its five writes reads back the
+    // row's id and nothing else. No write changes what it writes. No gate, no fence and no sender is
+    // touched" and "tweaks-guard G52: record this as a ruled change on the protected list, as
+    // GTC-485's one-line change was recorded. Nothing else on that list changes"): an already-sent
+    // email of a kind the running code does not know stopped the delivery check, because each write
+    // read the whole row back, kind included. 21a9577 plus exactly five lines, one `select` after
+    // each write's `where`. Any other edit still turns this red.
+    ruled: 'GTC-496: the five writes read back only the id (five lines)',
+    plus: [
+      {
+        file: 'src/lib/email-delivery/delivery-poll.ts',
+        insert: [
+          {
+            after: [
+              "    console.error(`[DeliveryPoll] could not read ${askedAbout}:`, failure ?? 'empty response');",
+              '    await db.outboundMessage.update({',
+              '      where: { id: row.id },',
+            ],
+            lines: ['      select: { id: true },'],
+          },
+          {
+            after: [
+              '    console.error(`[DeliveryPoll] unreadable response for ${askedAbout}: ${parsed.why}`);',
+              '    await db.outboundMessage.update({',
+              '      where: { id: row.id },',
+            ],
+            lines: ['      select: { id: true },'],
+          },
+          {
+            after: [
+              '        `now a counted failure rather than a silent one.`',
+              '    );',
+              '    await db.outboundMessage.update({',
+              '      where: { id: row.id },',
+            ],
+            lines: ['      select: { id: true },'],
+          },
+          {
+            after: [
+              '  await db.$transaction(async (tx) => {',
+              '    await tx.outboundMessage.update({',
+              '      where: { id: row.id },',
+            ],
+            lines: ['      select: { id: true },'],
+          },
+          {
+            after: [
+              '    if (hasTimedOut(row, now)) {',
+              '      await db.outboundMessage.update({',
+              '        where: { id: row.id },',
+            ],
+            lines: ['        select: { id: true },'],
+          },
+        ],
+      },
+    ],
   },
   {
     zone: 9,

@@ -303,6 +303,7 @@ export async function pollOne(
     console.error(`[DeliveryPoll] could not read ${askedAbout}:`, failure ?? 'empty response');
     await db.outboundMessage.update({
       where: { id: row.id },
+      select: { id: true },
       data: { deliveryCheckedAt: now },
     });
     return { read: 0, resolved: 0, unreadable: 1, mismatched: 0 };
@@ -313,6 +314,7 @@ export async function pollOne(
     console.error(`[DeliveryPoll] unreadable response for ${askedAbout}: ${parsed.why}`);
     await db.outboundMessage.update({
       where: { id: row.id },
+      select: { id: true },
       data: { deliveryCheckedAt: now },
     });
     return { read: 0, resolved: 0, unreadable: 1, mismatched: 0 };
@@ -326,6 +328,7 @@ export async function pollOne(
     );
     await db.outboundMessage.update({
       where: { id: row.id },
+      select: { id: true },
       data: { deliveryCheckedAt: now },
     });
     return { read: 0, resolved: 0, unreadable: 0, mismatched: 1 };
@@ -342,6 +345,7 @@ export async function pollOne(
   await db.$transaction(async (tx) => {
     await tx.outboundMessage.update({
       where: { id: row.id },
+      select: { id: true },
       data: {
         deliveryState: kind,
         providerLastEvent: parsed.outcome.lastEvent,
@@ -407,6 +411,7 @@ export async function pollOnce(
     if (hasTimedOut(row, now)) {
       await db.outboundMessage.update({
         where: { id: row.id },
+        select: { id: true },
         data: { deliveryPollDoneAt: now },
       });
       result.timedOut++;
