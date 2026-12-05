@@ -1968,6 +1968,17 @@ async function main() {
     const gtc495Ok =
       git(['cat-file', '-e', `${GTC495_AT}^{commit}`]).status === 0 &&
       git(['diff', '--quiet', GTC472_BASE, GTC495_AT, '--', ...GTC495_FILES]).status === 0;
+    // ⚠ AND ONE FILE ASKED AT A FIXED COMMIT SINCE [[GTC-496]] (5 Dec 2026, the founder's word: the
+    // older checks moved "as at GTC-494: dated notes, nothing weakened"). GTC-496 changes the send
+    // queue on purpose: it loads only the kinds it sends and holds every other kind back. The file
+    // is taken out of the live list by exact name, and must be unchanged from this base to
+    // da20193, GTC-496's base. What it does now is checked by test:queue-kind-guard. Everything
+    // else on J2, the rest of src/lib/press included, stays live.
+    const GTC496_AT = 'da20193';
+    const GTC496_FILES = ['src/lib/press/dispatch.ts'];
+    const gtc496Ok =
+      git(['cat-file', '-e', `${GTC496_AT}^{commit}`]).status === 0 &&
+      git(['diff', '--quiet', GTC472_BASE, GTC496_AT, '--', ...GTC496_FILES]).status === 0;
     const changed = git(['diff', '--name-only', GTC472_BASE, '--', ...FORBIDDEN])
       .stdout.split('\n')
       .filter(
@@ -1979,7 +1990,8 @@ async function main() {
           !GTC488_FILES.includes(f) &&
           !GTC492_FILES.includes(f) &&
           !GTC494_FILES.includes(f) &&
-          !GTC495_FILES.includes(f)
+          !GTC495_FILES.includes(f) &&
+          !GTC496_FILES.includes(f)
       )
       .join('\n');
     const untracked = git([
@@ -2000,6 +2012,7 @@ async function main() {
         gtc492Ok &&
         gtc494Ok &&
         gtc495Ok &&
+        gtc496Ok &&
         changed === '' &&
         untracked === '',
       `${changed} ${untracked}`

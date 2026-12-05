@@ -92,6 +92,17 @@ const GTC495_SRC = [
   'src/lib/glance/replay.ts',
   'src/lib/glance/state.ts',
 ];
+/**
+ * ⚠ [[GTC-496]] (5 Dec 2026, the founder's word: the older checks moved "as at GTC-494: dated
+ * notes, nothing weakened", and later "the four checks I already allowed may name this file as
+ * well"). K5 reads the working folder against BASE. GTC-496 changes the send queue (it loads only
+ * the kinds it sends) and the delivery check (its five writes read back only the id), both on
+ * purpose. The two files are named out of K5 by exact path, and each must be unchanged from BASE
+ * to da20193 (GTC-496's base, main at the merge of pull request #138). Every other file on K5's
+ * list still reads the working folder.
+ */
+const GTC496_AT = 'da20193';
+const GTC496_SRC = ['src/lib/press/dispatch.ts', 'src/lib/email-delivery/delivery-poll.ts'];
 const TAG = `S487${Date.now().toString(36)}`;
 const VAR = 'GATHER_SESSIONS';
 const FIXTURE_FILE =
@@ -1029,8 +1040,13 @@ async function main() {
       // [[GTC-495]]: its four files out by exact path, unchanged BASE to 38fabf3; see GTC495_AT.
       GTC495_SRC.every((f) => K5_PATHS.some((p) => f.startsWith(`${p}/`))) &&
       gitOk(['diff', '--quiet', BASE, GTC495_AT, '--', ...GTC495_SRC]) &&
+      // [[GTC-496]]: its two files out by exact path, unchanged BASE to da20193; see GTC496_AT.
+      GTC496_SRC.every((f) => K5_PATHS.some((p) => f.startsWith(`${p}/`))) &&
+      gitOk(['diff', '--quiet', BASE, GTC496_AT, '--', ...GTC496_SRC]) &&
       k5Now !== null &&
-      lines(k5Now).filter((f) => !GTC494_SRC.includes(f) && !GTC495_SRC.includes(f)).length === 0
+      lines(k5Now).filter(
+        (f) => !GTC494_SRC.includes(f) && !GTC495_SRC.includes(f) && !GTC496_SRC.includes(f)
+      ).length === 0
   );
   // [[GTC-488]]: against main as merged in (MERGED_MAIN); see the note there.
   const pkgDiff = lines(

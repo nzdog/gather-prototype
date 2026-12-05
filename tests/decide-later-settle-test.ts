@@ -923,6 +923,24 @@ async function main() {
       'src/lib/email-delivery/delivery-poll.ts',
       'src/lib/press/dispatch.ts',
     ];
+    // ⚠ TWO FILES ASKED AT A FIXED COMMIT SINCE [[GTC-496]] (5 Dec 2026, the founder's word: the
+    // older checks moved "as at GTC-494: dated notes, nothing weakened", and later "the four checks
+    // I already allowed may name this file as well"). GTC-496 changes the send queue (it loads only
+    // the kinds it sends; its opt-out and block fence is untouched) and the delivery check (its five
+    // writes read back only the id; what each writes is unchanged), both on purpose. The two files
+    // are named out of 19.8 by exact path, and both must be unchanged from this base to da20193,
+    // GTC-496's base. The other four still read the working folder. The fence and the writes are
+    // checked by test:queue-kind-guard.
+    const GTC496_AT = 'da20193';
+    const GTC496_ZONE9 = ['src/lib/press/dispatch.ts', 'src/lib/email-delivery/delivery-poll.ts'];
+    let gtc496Ok = false;
+    try {
+      git(['diff', '--quiet', BASE, GTC496_AT, '--', ...GTC496_ZONE9]);
+      gtc496Ok = true;
+    } catch {
+      gtc496Ok = false;
+    }
+    const zone9Live = zone9Files.filter((f) => !GTC496_ZONE9.includes(f));
     const zone7Files = [
       'src/lib/sms/opt-out-service.ts',
       'src/app/api/sms/tnz-webhook/route.ts',
@@ -932,8 +950,8 @@ async function main() {
     ];
     assert(
       '19.8 the diff lists none of email-opt-out.ts, email-block.ts, channel-chooser.ts, the unsubscribe route, delivery-poll.ts, dispatch.ts',
-      baseOk && changed.length > 0 && !zone9Files.some((f) => changed.includes(f)),
-      zone9Files.filter((f) => changed.includes(f))
+      baseOk && gtc496Ok && changed.length > 0 && !zone9Live.some((f) => changed.includes(f)),
+      zone9Live.filter((f) => changed.includes(f))
     );
     const schemaNow = read('prisma/schema.prisma');
     const schemaBase = baseOk ? git(['show', `${BASE}:prisma/schema.prisma`]) : '';

@@ -84,6 +84,22 @@ const GTC495_FILES = [
 ];
 const GTC495_SCRIPT =
   '+    "test:host-own-items": "tsx --tsconfig tests/tsconfig.json tests/host-own-items-test.tsx"';
+/**
+ * ⚠ [[GTC-496]] (5 Dec 2026, the founder's word: the older checks moved "as at GTC-494: dated
+ * notes, nothing weakened"; then "team-fence G7 may move as GTC-494 and GTC-495 moved it: GTC-496's
+ * one script line allowed, once, with the comma it gives GTC-495's line. Any other change to
+ * package.json still turns G7 red"; then "the four checks I already allowed may name this file as
+ * well"). GTC-496 changes the send queue (it loads only the kinds it sends) and the delivery check
+ * (its five writes read back only the id), and adds its own test script after GTC-495's, which
+ * gives GTC-495's line its comma, all on purpose. G1 and G6 name the two files out by exact path,
+ * and both must be unchanged from d89f5db to da20193 (GTC-496's base, main at the merge of pull
+ * request #138); G4 and G5 are not moved. G7 allows exactly GTC-496's one script line and the comma
+ * it gives GTC-495's. Every other file and line still reads the working folder.
+ */
+const GTC496_AT = 'da20193';
+const GTC496_FILES = ['src/lib/email-delivery/delivery-poll.ts', 'src/lib/press/dispatch.ts'];
+const GTC496_SCRIPT =
+  '+    "test:queue-kind-guard": "tsx --tsconfig tests/tsconfig.json tests/queue-kind-guard-test.ts"';
 const RULE = 'src/lib/assignment/same-team.ts';
 const SENTENCE = 'Person must be in the same team as the item';
 
@@ -705,12 +721,22 @@ async function main() {
     notGtc494
   );
   const looseSrc = lines(git(['ls-files', '--others', '--exclude-standard', 'src']).stdout);
+  // [[GTC-496]]: its two files named out of G1 and G6 only, each unchanged d89f5db to da20193.
+  const gtc496Ok =
+    git(['cat-file', '-e', `${GTC496_AT}^{commit}`]).status === 0 &&
+    git(['diff', '--quiet', GTC492_BASE, GTC496_AT, '--', ...GTC496_FILES]).status === 0;
+  const notGtc496 = (f: string) => !GTC496_FILES.includes(f);
+  const quietButGtc494And496 = (paths: string[]) => {
+    const r = git(['diff', '--name-only', GTC492_BASE, '--', ...paths]);
+    return r.status === 0 && lines(r.stdout).filter(notGtc494).filter(notGtc496).length === 0;
+  };
   assert(
     'G1 the one source file changed is the rule file; nothing new or loose under src',
     baseOk &&
       gtc494Ok &&
       gtc495Ok &&
-      JSON.stringify(changedSrc) === JSON.stringify([RULE]) &&
+      gtc496Ok &&
+      JSON.stringify(changedSrc.filter(notGtc496)) === JSON.stringify([RULE]) &&
       looseSrc.length === 0,
     JSON.stringify({ changedSrc, looseSrc })
   );
@@ -770,7 +796,8 @@ async function main() {
     'G6 the message rules, the send, the ledger, the share helper, the board and the screens are as at d89f5db',
     gtc494Ok &&
       gtc495Ok &&
-      quietButGtc494([
+      gtc496Ok &&
+      quietButGtc494And496([
         'src/lib/eligibility',
         'src/lib/messages',
         'src/lib/sms',
@@ -791,7 +818,12 @@ async function main() {
   const TEAM_FENCE_LINE = '+    "test:team-fence": "tsx tests/team-fence-test.ts"';
   // [[GTC-495]]: its one script line allowed, at most once, and with it the comma it gives
   // GTC-494's line; see the note at GTC495_AT.
-  const gtc495Lines = pkgDiff.filter((l) => l === GTC495_SCRIPT).length;
+  // [[GTC-496]]: its one script line allowed, at most once, and with it the comma it gives
+  // GTC-495's line; see the note at GTC496_AT.
+  const gtc496Lines = pkgDiff.filter((l) => l === GTC496_SCRIPT).length;
+  const gtc495Lines = pkgDiff.filter(
+    (l) => l === GTC495_SCRIPT || (gtc496Lines === 1 && l === `${GTC495_SCRIPT},`)
+  ).length;
   const gtc494Lines = pkgDiff.filter(
     (l) => l === GTC494_SCRIPT || (gtc495Lines === 1 && l === `${GTC494_SCRIPT},`)
   ).length;
@@ -799,12 +831,15 @@ async function main() {
     (l) =>
       l !== GTC494_SCRIPT &&
       l !== GTC495_SCRIPT &&
-      !(gtc495Lines === 1 && l === `${GTC494_SCRIPT},`)
+      l !== GTC496_SCRIPT &&
+      !(gtc495Lines === 1 && l === `${GTC494_SCRIPT},`) &&
+      !(gtc496Lines === 1 && l === `${GTC495_SCRIPT},`)
   );
   assert(
     'G7 package.json gains exactly one line, the script, and the line before it gains its comma',
     gtc494Lines <= 1 &&
       gtc495Lines <= 1 &&
+      gtc496Lines <= 1 &&
       pkgOwn.length === 3 &&
       pkgOwn.includes(gtc494Lines === 1 ? `${TEAM_FENCE_LINE},` : TEAM_FENCE_LINE),
     JSON.stringify(pkgDiff)
